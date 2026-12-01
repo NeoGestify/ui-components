@@ -2,7 +2,11 @@
 node_modules/
 .pnp
 .pnp.js
-.claude
+# Configuración local de Claude fuera, salvo las skills que se comparten
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/venuemap-libreria/
 
 # Build output
 dist/

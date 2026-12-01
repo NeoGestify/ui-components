@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.10.8
+
+### Skill para que los agentes hagan librerías del VenueMap
+
+`.claude/skills/venuemap-libreria` explica a los agentes de Claude Code cómo crear
+librerías de piezas (`ElementLibrary`) y paletas base (`DomainConfig`) sin tener que
+indicárselo: ids estables y únicos, qué forma usar, `viewBox` con la proporción de
+la pieza, SVG que cambian de color con el estado, imágenes en base64 y colores que
+se ven sobre el suelo claro y el oscuro. Trae `scripts/validar.mjs` para revisar el
+JSON antes de importarlo. No cambia nada del paquete publicado.
+
 ## 3.10.7
 
 ### Los títulos de las alertas son texto, no HTML
