@@ -58,7 +58,11 @@ export async function Alerta(options: AlertaOptions) {
     const color = (token: Parameters<typeof resolveColor>[0]) => resolveColor(token, scheme);
 
     const result = await Swal.fire({
-        title: options.title,
+        // `titleText` y no `title`: SweetAlert2 mete `title` como HTML, y estos títulos
+        // llevan a menudo datos de otros (el nombre de un equipo, el de una versión). Con
+        // `title`, un equipo llamado `<img src=x onerror=…>` ejecutaba código en la sesión
+        // de quien pulsaba «Revocar». `text` ya era texto.
+        titleText: options.title,
         text: options.text,
         icon: options.icon,
         confirmButtonText: options.confirmButtonText || alertMessages.confirm,

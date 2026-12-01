@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.10.7
+
+### Los títulos de las alertas son texto, no HTML
+
+`Alerta`, `AlertaExito`, `AlertaError`, `AlertaInfo`, `AlertaAdvertencia`,
+`AlertaConfirmacion` y `AlertaToast` pasaban el título a SweetAlert2 como `title`,
+que lo inserta como HTML. Los títulos llevan a menudo datos que escribió otro —el
+nombre de un equipo, el de una versión—, así que un nombre con `<img src=x onerror=…>`
+ejecutaba código en la sesión de quien abría la alerta. Ahora va como `titleText`:
+se pinta tal cual, con sus `<` y `>`. El cuerpo (`text`) ya era texto.
+
+Si algún título usaba HTML a propósito (`<b>`, un enlace), ahora se verá la etiqueta
+escrita: pon ese contenido en el cuerpo de un `Modal`.
+
 ## 3.10.6
 
 ### Cabecera y pie del color de su panel
