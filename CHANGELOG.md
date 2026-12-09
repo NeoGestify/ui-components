@@ -67,6 +67,18 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: API por ref (`VenueMapHandle`)
+
+`VenueMapEditor` y `VenueMapViewer` aceptan `ref` y exponen `fitView()`,
+`zoomTo(id)`, `zoomBy(factor)`, `getMap()`, `getActiveFloorId()`,
+`setActiveFloor(id)`, `undo()`, `redo()`, `exportSvg(opciones?)` y
+`exportPng(opciones?)`. La exportación dibuja la planta con las mismas capas
+que el lienzo, pero sin nada de la edición (selección, tiradores, cuadrícula),
+con las etiquetas que caben a la escala de salida; el PNG se rasteriza a su
+tamaño final (por defecto 2 px por unidad, como máximo 8192 px de lado) y
+admite fondo transparente. Tipos nuevos: `VenueMapHandle`,
+`ExportImageOptions`.
+
 ### `VenueMapEditor`: `onElementHover`
 
 Nueva prop `onElementHover(element | null)`: avisa cuando el ratón entra en un

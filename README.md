@@ -2561,6 +2561,40 @@ function App() {
 | `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Editor theme (see below) |
 | `className` | `string` | — | Extra classes for the root container |
 
+### Ref API (`VenueMapHandle`)
+
+Both `VenueMapEditor` and `VenueMapViewer` accept a `ref`:
+
+```tsx
+import { useRef } from 'react';
+import type { VenueMapHandle } from 'neogestify-ui-components';
+
+const map = useRef<VenueMapHandle>(null);
+
+<VenueMapViewer ref={map} initialMap={myMap} />
+
+map.current?.zoomTo('table-12');            // go to its floor, center and highlight it
+const svg = map.current?.exportSvg();       // standalone SVG of the active floor
+const png = await map.current?.exportPng({ scale: 2, background: false });
+```
+
+| Method | Description |
+|--------|-------------|
+| `fitView()` | Fit the active floor in the view |
+| `zoomTo(id)` | Go to the element's floor, center and highlight it (`false` if it doesn't exist) |
+| `zoomBy(factor)` | Zoom in (`> 1`) or out (`< 1`), centered |
+| `getMap()` | Current map (including a gesture in progress) |
+| `getActiveFloorId()` / `setActiveFloor(id)` | Read / change the active floor |
+| `undo()` / `redo()` | History |
+| `exportSvg(options?)` | The floor as a standalone SVG string, without any editing UI |
+| `exportPng(options?)` | The floor as a PNG `Blob` (default 2 px per unit, at most 8192 px per side) |
+
+Export options (`ExportImageOptions`): `floorId` (default: active floor),
+`scale` (PNG pixels per unit, default `2`), `background` (default `true`;
+`false` = transparent) and `padding` (default `20`). Images of `image` elements
+only appear in the PNG when their `imageSrc` is a `data:` URI: browsers don't
+load external resources inside an SVG drawn to a canvas.
+
 ### Collision with the map (`containment`)
 
 Elements are kept inside the **floor area** — the collision is against the map,

@@ -21,6 +21,7 @@ export type {
   ElementStatus,
   BuiltInStatus,
   StatusLegendOptions,
+  VenueMapHandle,
   VenueMapEditorProps,
   VenueMapViewerProps,
 } from './types';
@@ -55,3 +56,4 @@ export {
 } from './utils/collision';
 export type { ContainmentMode, Rect, Point } from './utils/collision';
 export type { MeasureUnit } from './utils/measure';
+export type { ExportImageOptions } from './utils/exportImage';

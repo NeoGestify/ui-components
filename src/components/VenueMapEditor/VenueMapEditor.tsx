@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react';
+import type { ForwardedRef } from 'react';
 import type { CSSProperties } from 'react';
 import type {
   VenueMapEditorProps,
@@ -12,6 +13,7 @@ import type {
   AreaShape,
   ElementLibrary,
   DomainConfig,
+  VenueMapHandle,
 } from './types';
 import type { ElementTypeDef } from './types';
 import { useLibraryStorage } from './hooks/useLibraryStorage';
@@ -27,6 +29,9 @@ import { MapNameField } from './components/MapNameField';
 import { StatusLegend } from './components/StatusLegend';
 import { ElementSearch } from './components/ElementSearch';
 import { floorOfElement } from './utils/search';
+import { exportBounds, pngScale, svgToPng } from './utils/exportImage';
+import type { ExportImageOptions } from './utils/exportImage';
+import { renderFloorSvg } from './components/ExportFloor';
 import { buildStatusMap, legendEntries } from './utils/status';
 import { bg, border } from '../../theme/tokens';
 import { useHistory } from './hooks/useHistory';
@@ -248,7 +253,7 @@ function addWallToFloor(
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function VenueMapEditor({
+function VenueMapEditorImpl({
   domainConfigs,
   domainConfig,
   libraryStorageKey = DEFAULT_LIBRARY_KEY,
@@ -275,7 +280,7 @@ export function VenueMapEditor({
   containment = 'full',
   smartGuides = true,
   measureUnit,
-}: VenueMapEditorProps) {
+}: VenueMapEditorProps, ref: ForwardedRef<VenueMapHandle>) {
   const theme = useVenueTheme(themeSetting);
   const palette = useMemo(() => resolvePalette(theme, paletteOverride), [theme, paletteOverride]);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1120,6 +1125,48 @@ export function VenueMapEditor({
     );
   }, [statusLegend, activeFloor, elementStatus, palette.statusColors]);
 
+  // ── API por ref ──────────────────────────────────────────────────────────
+  const exportFloorSvg = useCallback((o: ExportImageOptions = {}, forPng = false) => {
+    const floor = findFloor(mapRef.current, o.floorId ?? activeFloorId);
+    if (!floor) throw new Error(`No existe la planta «${o.floorId ?? activeFloorId}».`);
+    const bounds = exportBounds(floor, o.padding ?? 20);
+    const scale = pngScale(bounds, o.scale);
+    const svg = renderFloorSvg({
+      floor,
+      typeDefs: elementTypeDefs,
+      palette,
+      statusMap,
+      bounds,
+      background: o.background ?? true,
+      labelScale: scale,
+      // En el PNG, el `<svg>` ya mide lo que medirá la imagen: así el
+      // navegador lo rasteriza a esa resolución y no amplía uno pequeño.
+      pixelWidth: forPng ? bounds.width * scale : undefined,
+      pixelHeight: forPng ? bounds.height * scale : undefined,
+    });
+    return { svg, width: bounds.width * scale, height: bounds.height * scale };
+  }, [activeFloorId, elementTypeDefs, palette, statusMap]);
+
+  useImperativeHandle(ref, () => ({
+    fitView: () => resetViewRef.current(),
+    zoomTo: id => focusElement(id),
+    zoomBy: factor => zoomByRef.current(factor),
+    getMap: () => mapRef.current,
+    getActiveFloorId: () => activeFloorId,
+    setActiveFloor: id => {
+      if (!mapRef.current.floors.some(f => f.id === id)) return false;
+      setActiveFloorId(id);
+      return true;
+    },
+    undo,
+    redo,
+    exportSvg: o => exportFloorSvg(o).svg,
+    exportPng: async o => {
+      const { svg, width, height } = exportFloorSvg(o, true);
+      return svgToPng(svg, width, height);
+    },
+  }), [activeFloorId, focusElement, undo, redo, exportFloorSvg]);
+
   // ── Selected elements ────────────────────────────────────────────────────
   const selectedElements = activeFloor
     ? activeFloor.elements.filter(el => selectedIds.has(el.id))
@@ -1543,3 +1590,10 @@ export function VenueMapEditor({
     </div>
   );
 }
+
+/**
+ * Editor de planos de recintos. Con `ref` expone `VenueMapHandle` (encuadrar,
+ * ir a un elemento, exportar a SVG/PNG…).
+ */
+export const VenueMapEditor = forwardRef<VenueMapHandle, VenueMapEditorProps>(VenueMapEditorImpl);
+VenueMapEditor.displayName = 'VenueMapEditor';

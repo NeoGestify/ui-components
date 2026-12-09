@@ -5,7 +5,7 @@ import {
   Progress, Skeleton, Switch, Tabs, Tooltip,
 } from 'neogestify-ui-components';
 import type { NuiColors, VenuePaletteOverride } from 'neogestify-ui-components';
-import type { DomainConfig, DateRange } from 'neogestify-ui-components';
+import type { DomainConfig, DateRange, VenueMapHandle } from 'neogestify-ui-components';
 import { ToastProvider } from 'neogestify-ui-components';
 import { useState, useRef, useEffect, Profiler } from 'react';
 import { Flotantes } from './demos/Flotantes';
@@ -79,6 +79,14 @@ const PRESETS: Preset[] = [
   },
 ];
 
+/** Descarga un Blob como archivo (para las pruebas de exportación). */
+function descargar(blob: Blob, nombre: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function App() {
   const [showModal, setShowModal] = useState(false);
   const [tema, setTema] = useState<string>('Indigo');
@@ -92,6 +100,9 @@ function App() {
   const [rango, setRango] = useState<DateRange>({ start: null, end: null });
   const [lastMap, setLastMap] = useState<VenueMap | null>(null);
   const [mapaEditor, setMapaEditor] = useState<VenueMap | undefined>(undefined);
+  const editorRef = useRef<VenueMapHandle>(null);
+  // Solo para pruebas desde la consola: `window.__vmeEditor.current.exportSvg()`.
+  useEffect(() => { (window as unknown as { __vmeEditor: typeof editorRef }).__vmeEditor = editorRef; }, []);
   const [inputValue, setInputValue] = useState('');
   const [selectValue, setSelectValue] = useState('');
   const [readOnly, setReadOnly] = useState(false);
@@ -794,11 +805,25 @@ function App() {
               Cargar 2.000 elementos
             </Button>
           </div>
+          {/* API por ref (VenueMapHandle) */}
+          <div className="flex flex-wrap gap-2 mb-3" aria-label="API por ref">
+            <Button variant="secondary" onClick={() => editorRef.current?.fitView()}>ref.fitView()</Button>
+            <Button variant="secondary" onClick={() => editorRef.current?.zoomTo('silla-2-4')}>ref.zoomTo(C5)</Button>
+            <Button variant="secondary" onClick={() => {
+              const svg = editorRef.current?.exportSvg();
+              if (svg) descargar(new Blob([svg], { type: 'image/svg+xml' }), 'plano.svg');
+            }}>ref.exportSvg()</Button>
+            <Button variant="secondary" onClick={async () => {
+              const png = await editorRef.current?.exportPng();
+              if (png) descargar(png, 'plano.png');
+            }}>ref.exportPng()</Button>
+          </div>
 
           <ContadorRenders />
 
           <Profiler id="venue-map-editor" onRender={registrarCommit}>
             <VenueMapEditor
+              ref={editorRef}
               palette={preset.palette}
               height="520px"
               readOnly={readOnly}

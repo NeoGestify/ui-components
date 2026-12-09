@@ -2,6 +2,7 @@
 // queda nada de él en el bundle.
 import type { VenuePaletteOverride } from './theme';
 import type { MeasureUnit } from './utils/measure';
+import type { ExportImageOptions } from './utils/exportImage';
 
 // ─── Domain primitives ───────────────────────────────────────────────────────
 
@@ -210,6 +211,37 @@ export interface StatusLegendOptions {
   position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
   /** Mostrar cuántos elementos de la planta hay en cada estado (por defecto sí). */
   counts?: boolean;
+}
+
+// ─── API por ref ──────────────────────────────────────────────────────────────
+
+/**
+ * Métodos del editor y del visor accesibles con `ref`:
+ *
+ * ```tsx
+ * const mapa = useRef<VenueMapHandle>(null);
+ * <VenueMapViewer ref={mapa} … />
+ * mapa.current?.zoomTo('mesa-12');
+ * ```
+ */
+export interface VenueMapHandle {
+  /** Encuadra la planta activa. */
+  fitView(): void;
+  /** Va a la planta del elemento, lo centra y lo resalta. `false` si no existe. */
+  zoomTo(elementId: string): boolean;
+  /** Acerca (`> 1`) o aleja (`< 1`) la vista, centrada. */
+  zoomBy(factor: number): void;
+  /** El mapa tal como está ahora (incluye un gesto en curso). */
+  getMap(): VenueMap;
+  getActiveFloorId(): string;
+  /** Cambia de planta. `false` si no existe. */
+  setActiveFloor(floorId: string): boolean;
+  undo(): void;
+  redo(): void;
+  /** La planta (activa o `floorId`) como SVG independiente, sin nada de la edición. */
+  exportSvg(options?: ExportImageOptions): string;
+  /** La planta como PNG (por defecto a 2 px por unidad, como máximo 8192 px de lado). */
+  exportPng(options?: ExportImageOptions): Promise<Blob>;
 }
 
 // ─── Editor props ─────────────────────────────────────────────────────────────

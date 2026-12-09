@@ -1,13 +1,18 @@
+import { forwardRef } from 'react';
 import { VenueMapEditor } from './VenueMapEditor';
-import type { VenueMapViewerProps } from './types';
+import type { VenueMapHandle, VenueMapViewerProps } from './types';
 
-export function VenueMapViewer({ elementStatus, onElementClick, ...rest }: VenueMapViewerProps) {
-  return (
-    <VenueMapEditor
-      {...rest}
-      fixed={true}
-      elementStatus={elementStatus}
-      onElementClick={onElementClick}
-    />
-  );
-}
+/** El editor en modo visor (`fixed`). Con `ref` expone `VenueMapHandle`. */
+export const VenueMapViewer = forwardRef<VenueMapHandle, VenueMapViewerProps>(
+  function VenueMapViewer({ elementStatus, onElementClick, ...rest }, ref) {
+    return (
+      <VenueMapEditor
+        {...rest}
+        ref={ref}
+        fixed={true}
+        elementStatus={elementStatus}
+        onElementClick={onElementClick}
+      />
+    );
+  },
+);
