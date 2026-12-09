@@ -12,6 +12,8 @@ import { GridOverlay } from './GridOverlay';
 import { Artboard } from './Artboard';
 import { WallLayer } from './WallLayer';
 import { ElementsLayer } from './ElementsLayer';
+import { SelectionOverlay } from './SelectionOverlay';
+import type { ElementGeom } from '../utils/groupTransform';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -112,6 +114,10 @@ interface EditorCanvasProps {
   onRotateElement: (id: string, rotation: number) => void;
   onRotateCommit: (id: string, rotation: number) => void;
   onDeleteElement: (id: string) => void;
+  /** Fotograma de un giro o escala del grupo seleccionado. */
+  onGroupTransform?: (next: ElementGeom[]) => void;
+  /** Fin del giro o escala del grupo. */
+  onGroupTransformCommit?: (next: ElementGeom[]) => void;
   onPlaceElement: (canvasX: number, canvasY: number) => void;
   /** Devuelve el id del nodo final, para poder encadenar la siguiente pared. */
   onAddWall?: (x1: number, y1: number, x2: number, y2: number,
@@ -158,6 +164,8 @@ function EditorCanvasImpl({
   onRotateElement,
   onRotateCommit,
   onDeleteElement,
+  onGroupTransform,
+  onGroupTransformCommit,
   onPlaceElement,
   onAddWall,
   onDeleteWall,
@@ -590,6 +598,16 @@ function EditorCanvasImpl({
 
   const { panX, panY, zoom } = panZoom;
 
+  // Recuadro de grupo: solo con dos o más seleccionados que EXISTAN en la
+  // planta (la selección puede ir un render por detrás de un deshacer) y en
+  // modo edición.
+  const groupMode = tool === 'SELECT' && !readOnly && !onViewerElementClick && selectedIds.size > 1;
+  const selectedElements = useMemo(
+    () => (groupMode ? floor.elements.filter(el => selectedIds.has(el.id)) : []),
+    [groupMode, floor.elements, selectedIds],
+  );
+  const showGroupBox = selectedElements.length > 1;
+
   // Preview wall path (while drawing)
   const previewPath = wallDraw && (() => {
     const ex = wallDraw.snapEndNode?.x ?? wallDraw.previewX;
@@ -700,6 +718,20 @@ function EditorCanvasImpl({
           onDelete={onDeleteElement}
           onViewerClick={onViewerElementClick}
         />}
+
+        {/* Recuadro de la selección múltiple (girar / escalar el grupo) */}
+        {showGroupBox && onGroupTransform && onGroupTransformCommit && (
+          <SelectionOverlay
+            elements={selectedElements}
+            zoom={zoom}
+            svgRef={svgRef}
+            panZoomRef={panZoomRef}
+            palette={palette}
+            coarse={coarse}
+            onTransform={onGroupTransform}
+            onTransformCommit={onGroupTransformCommit}
+          />
+        )}
 
         {/* Lasso rectangle */}
         {lasso && lasso.w > 0 && lasso.h > 0 && (

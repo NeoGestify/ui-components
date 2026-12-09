@@ -29,6 +29,8 @@ import { genId } from './utils/idGen';
 import { containToFloor, pointInPolygon } from './utils/collision';
 import { isClickable } from './utils/interaction';
 import { readVenueMapJson, readLibraryJson } from './utils/mapSchema';
+import { containGroup, translateGroup } from './utils/groupTransform';
+import type { ElementGeom } from './utils/groupTransform';
 import { cn } from '../../internal/cn';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -252,6 +254,11 @@ export function VenueMapEditor({
     initialMapRef.current,
   );
   const { selectedIds, select, selectSet, clear: clearSelection } = useSelection();
+  // La selección se lee desde un ref en los manejadores de arrastre: si fuese
+  // una dependencia, cambiar la selección renovaría esos manejadores y con
+  // ellos se re-renderizarían todos los `ElementNode`.
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
 
   // Último mapa renderizado, para los manejadores que necesitan LEER el estado
   // (validar, calcular ids) sin depender de él: si dependiesen de `map`, su
@@ -386,6 +393,16 @@ export function VenueMapEditor({
     clearSelection();
     setSelectedWallId(null);
   }, [activeFloorId, clearSelection]);
+
+  // La selección no puede apuntar a elementos que ya no están: deshacer una
+  // colocación, importar otro mapa o borrar los dejaría seleccionados «en el
+  // aire» (y el recuadro de grupo intentaría englobar elementos inexistentes).
+  useEffect(() => {
+    if (selectedIds.size === 0 || !activeFloor) return;
+    const present = new Set(activeFloor.elements.map(el => el.id));
+    const kept = [...selectedIds].filter(id => present.has(id));
+    if (kept.length !== selectedIds.size) selectSet(kept);
+  }, [activeFloor, selectedIds, selectSet]);
 
   // ── Actualizaciones de la planta activa ──────────────────────────────────
   // Todas son funcionales (`planta => planta`) y solo dependen del id de la
@@ -632,24 +649,64 @@ export function VenueMapEditor({
   // ── Element operations ───────────────────────────────────────────────────
   // Todos estos manejadores llegan a cada `ElementNode`: deben ser estables.
 
-  const handleMoveElement = useCallback(
-    (id: string, x: number, y: number) => {
-      replaceFloor(floor => mapElements(floor, id, el => {
+  /**
+   * Lleva el elemento `id` a `(x, y)`. Si forma parte de una selección de
+   * varios, todo el grupo se desplaza lo mismo, y se contiene en el suelo
+   * como una pieza (sin deformar la disposición contra el borde).
+   */
+  const moveInFloor = useCallback(
+    (floor: Floor, id: string, x: number, y: number): Floor => {
+      const sel = selectedIdsRef.current;
+      if (sel.size > 1 && sel.has(id)) {
+        const el = floor.elements.find(e => e.id === id);
+        if (!el) return floor;
+        const group = floor.elements.filter(e => sel.has(e.id));
+        const moved = containGroup(translateGroup(group, x - el.x, y - el.y), floor.area, containment);
+        const byId = new Map(moved.map(g => [g.id, g]));
+        return mapElements(floor, sel, e => {
+          const g = byId.get(e.id);
+          return !g || (g.x === e.x && g.y === e.y) ? e : { ...e, x: g.x, y: g.y };
+        });
+      }
+      return mapElements(floor, id, el => {
         const c = containToFloor(x, y, el.width, el.height, el.rotation, floor.area, containment);
         return c.x === el.x && c.y === el.y ? el : { ...el, x: c.x, y: c.y };
-      }));
+      });
     },
-    [replaceFloor, containment],
+    [containment],
+  );
+
+  const handleMoveElement = useCallback(
+    (id: string, x: number, y: number) => replaceFloor(floor => moveInFloor(floor, id, x, y)),
+    [replaceFloor, moveInFloor],
   );
 
   const handleMoveCommit = useCallback(
-    (id: string, x: number, y: number) => {
-      commitFloor(floor => mapElements(floor, id, el => {
-        const c = containToFloor(x, y, el.width, el.height, el.rotation, floor.area, containment);
-        return c.x === el.x && c.y === el.y ? el : { ...el, x: c.x, y: c.y };
-      }));
+    (id: string, x: number, y: number) => commitFloor(floor => moveInFloor(floor, id, x, y)),
+    [commitFloor, moveInFloor],
+  );
+
+  /** Aplica la geometría de un giro o escala del grupo, contenida como pieza. */
+  const applyGroupGeom = useCallback(
+    (floor: Floor, next: ElementGeom[]): Floor => {
+      const contained = containGroup(next, floor.area, containment);
+      const byId = new Map(contained.map(g => [g.id, g]));
+      return mapElements(floor, new Set(byId.keys()), e => {
+        const g = byId.get(e.id)!;
+        return { ...e, x: g.x, y: g.y, width: g.width, height: g.height, rotation: g.rotation };
+      });
     },
-    [commitFloor, containment],
+    [containment],
+  );
+
+  const handleGroupTransform = useCallback(
+    (next: ElementGeom[]) => replaceFloor(floor => applyGroupGeom(floor, next)),
+    [replaceFloor, applyGroupGeom],
+  );
+
+  const handleGroupTransformCommit = useCallback(
+    (next: ElementGeom[]) => commitFloor(floor => applyGroupGeom(floor, next)),
+    [commitFloor, applyGroupGeom],
   );
 
   const handleResizeElement = useCallback(
@@ -1093,6 +1150,8 @@ export function VenueMapEditor({
               onRotateElement={handleRotateElement}
               onRotateCommit={handleRotateCommit}
               onDeleteElement={handleDeleteElement}
+              onGroupTransform={handleGroupTransform}
+              onGroupTransformCommit={handleGroupTransformCommit}
               onPlaceElement={handlePlaceElement}
               onAddWall={handleAddWall}
               onDeleteWall={handleDeleteWall}

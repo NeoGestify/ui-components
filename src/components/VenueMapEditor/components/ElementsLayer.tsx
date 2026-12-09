@@ -75,6 +75,7 @@ function ElementChunkImpl({ elements, zoom, labelZoom, ...p }: ElementChunkProps
             // resto se le pasa un valor fijo y `memo` los salta al hacer zoom.
             zoom={isSelected ? zoom : 1}
             showLabel={isSelected || el.height * labelZoom >= LABEL_MIN_SCREEN_PX}
+            showHandles={isSelected && p.selectedIds.size === 1}
             svgRef={p.svgRef}
             panZoomRef={p.panZoomRef}
             snapEnabled={p.snapEnabled}

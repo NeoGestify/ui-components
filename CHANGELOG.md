@@ -67,6 +67,25 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: mover, girar y escalar varios elementos a la vez
+
+Con varios elementos seleccionados, arrastrar uno ya no mueve solo ese: se
+mueven todos. Al llegar al borde del suelo el grupo se detiene entero, sin
+apilarse contra el borde ni perder su disposición.
+
+Con dos o más seleccionados aparece un recuadro de grupo en lugar de los
+tiradores de cada elemento: el de arriba gira el grupo como una pieza
+alrededor de su centro (Mayús: pasos de 15°) y las esquinas lo escalan desde
+la esquina opuesta. La escala es uniforme, para no deformar elementos girados.
+Cada gesto es un solo paso de deshacer.
+
+Arreglos que salieron al probarlo:
+
+- Al soltar un arrastre fuera del elemento, el siguiente clic sobre él se
+  ignoraba (por ejemplo, un Ctrl+clic para añadirlo a la selección).
+- Al deshacer o importar, la selección podía seguir apuntando a elementos que
+  ya no existen; ahora se depura sola.
+
 ## 3.10.8
 
 ### Skill para que los agentes hagan librerías del VenueMap

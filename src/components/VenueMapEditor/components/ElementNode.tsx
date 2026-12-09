@@ -76,6 +76,11 @@ interface ElementNodeProps {
    */
   showLabel?: boolean;
   /**
+   * Si el elemento seleccionado muestra sus propios tiradores. Con varios
+   * seleccionados se ocultan: los sustituye el recuadro del grupo.
+   */
+  showHandles?: boolean;
+  /**
    * Valor efectivo de `clickable` del elemento. En modo visor solo estos
    * disparan `onViewerClick`; en edición quedan bloqueados (no se mueven ni
    * editan, pero sí se pueden seleccionar).
@@ -111,6 +116,7 @@ function ElementNodeImpl({
   statusFill,
   statusTooltip,
   showLabel = true,
+  showHandles = true,
   clickable = false,
   onSelect,
   onMove,
@@ -147,6 +153,17 @@ function ElementNodeImpl({
   /** Marca un arrastre recién terminado para que el `click` posterior no
    *  reinterprete el gesto como una selección (y, con Ctrl, deseleccione). */
   const justDragged = useRef(false);
+  /**
+   * Marca el fin de un arrastre solo hasta el `click` que pueda seguirle, que
+   * el navegador emite en la misma tarea que el `pointerup`. Si el puntero se
+   * soltó fuera del elemento, ese `click` no llega aquí: antes la marca se
+   * quedaba puesta y se tragaba el siguiente clic de verdad (por ejemplo, un
+   * Ctrl+clic para añadirlo a la selección).
+   */
+  const markDragged = useCallback(() => {
+    justDragged.current = true;
+    setTimeout(() => { justDragged.current = false; }, 0);
+  }, []);
 
   // ── Move drag ───────────────────────────────────────────────────────────────
   const startPos = useRef({ elX: 0, elY: 0, mouseX: 0, mouseY: 0 });
@@ -168,7 +185,7 @@ function ElementNodeImpl({
       // Un clic sin desplazamiento no debe ensuciar el historial con un
       // estado idéntico al anterior.
       if (!moved) return;
-      justDragged.current = true;
+      markDragged();
       onMoveCommit(id, lastMovePos.current.x, lastMovePos.current.y);
     },
   });
@@ -218,7 +235,7 @@ function ElementNodeImpl({
     onDragEnd: (_x, _y, moved) => {
       activeHandle.current = null;
       if (!moved) return;
-      justDragged.current = true;
+      markDragged();
       const { x: rx, y: ry, w: rw, h: rh } = lastResizeGeom.current;
       onResizeCommit(id, rx, ry, rw, rh);
     },
@@ -276,7 +293,7 @@ function ElementNodeImpl({
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
         if (!moved) return;
-        justDragged.current = true;
+        markDragged();
         onRotateCommit(id, currentRot);
       };
 
@@ -284,7 +301,7 @@ function ElementNodeImpl({
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onUp);
     },
-    [id, cx, cy, element.rotation, panZoomRef, svgRef, onRotate, onRotateCommit],
+    [id, cx, cy, element.rotation, panZoomRef, svgRef, onRotate, onRotateCommit, markDragged],
   );
 
   // ── Body click (select / erase) ─────────────────────────────────────────────
@@ -534,7 +551,7 @@ function ElementNodeImpl({
       )}
 
       {/* ── Selection overlays (mango de giro + redimensión) ── */}
-      {isSelected && tool === 'SELECT' && !viewerMode && (
+      {isSelected && showHandles && tool === 'SELECT' && !viewerMode && (
         <>
           {/* Rotate line + handle */}
           <line
