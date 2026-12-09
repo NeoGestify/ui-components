@@ -67,6 +67,19 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: numeración automática
+
+Con varios elementos seleccionados, el panel tiene una sección «Numerar»:
+por filas (A1, A2… B1, B2…) o correlativo (1, 2, 3…, con prefijo opcional
+como «Mesa »), desde el número que se elija. El orden sale de la posición en
+el plano (filas de arriba abajo, cada una de izquierda a derecha, tolerando
+filas algo desalineadas) y se ve una vista previa antes de aplicarlo. Es un
+solo paso de deshacer. Las filas pasan de Z a AA, AB…
+
+Volver a la herramienta Seleccionar desde la barra ya no borra la selección
+(con la tecla V ya no lo hacía): un bloque recién colocado se puede numerar
+directamente.
+
 ### `VenueMapEditor`: colocar en bloque (filas × columnas)
 
 Con la herramienta Colocar, la barra de la paleta tiene «Filas × Columnas» y

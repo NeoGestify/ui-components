@@ -826,6 +826,17 @@ export function VenueMapEditor({
     [pushFloor],
   );
 
+  const handleChangeLabels = useCallback(
+    (labels: Map<string, string>) => {
+      if (labels.size === 0) return;
+      pushFloor(floor => mapElements(floor, new Set(labels.keys()), el => {
+        const label = labels.get(el.id);
+        return label === undefined || el.label === label ? el : { ...el, label };
+      }));
+    },
+    [pushFloor],
+  );
+
   const handleChangeGeometry = useCallback(
     (id: string, x: number, y: number, w: number, h: number, r: number) => {
       pushFloor(floor => mapElements(floor, id, el => {
@@ -1084,7 +1095,9 @@ export function VenueMapEditor({
       {!effectiveReadOnly && (
         <Toolbar
           tool={tool}
-          onToolChange={t => { setTool(t); if (t !== 'PLACE') clearSelection(); }}
+          // Volver a Seleccionar conserva la selección (como la tecla V): así
+          // un bloque recién colocado se puede numerar o mover sin re-elegirlo.
+          onToolChange={t => { setTool(t); if (t !== 'PLACE' && t !== 'SELECT') clearSelection(); }}
           showGrid={showGrid}
           onToggleGrid={() => setShowGrid(g => !g)}
           zoom={zoom}
@@ -1218,6 +1231,7 @@ export function VenueMapEditor({
             onChangeClickable={handleChangeClickable}
             onDelete={handleDeleteElements}
             onDuplicate={handleDuplicateElements}
+            onChangeLabels={handleChangeLabels}
             compact={compact}
             short={short}
             onClose={() => { clearSelection(); setSelectedWallId(null); }}

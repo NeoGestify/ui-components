@@ -4,6 +4,8 @@ import type { MapElement, ElementTypeDef, Wall, WallMaterial } from '../types';
 import { parseSvgMarkup } from '../utils/svgParser';
 import { sanitizeImageSrc } from '../utils/imageSrc';
 import { isClickable } from '../utils/interaction';
+import { numberElements } from '../utils/numbering';
+import type { NumberingScheme } from '../utils/numbering';
 import { bg, bgHover, border, focusVisibleRing, ringAccent, text, textHover } from '../../../theme/tokens';
 import { motion } from '../../../theme/motion';
 
@@ -19,6 +21,8 @@ interface PropertiesPanelProps {
   onChangeClickable: (id: string, clickable: boolean) => void;
   onDelete: (ids: string[]) => void;
   onDuplicate: (ids: string[]) => void;
+  /** Cambia la etiqueta de varios elementos de una vez (un paso de deshacer). */
+  onChangeLabels?: (labels: Map<string, string>) => void;
   /** Contenedor estrecho: el panel pasa de columna lateral a hoja inferior. */
   compact?: boolean;
   /** Contenedor bajo: se limita más la altura de la hoja. */
@@ -159,6 +163,72 @@ function PanelHeader({
   );
 }
 
+// ─── Numeración automática ────────────────────────────────────────────────────
+
+const SCHEME_LABELS: Record<NumberingScheme, string> = {
+  rows: 'Por filas (A1, A2… B1…)',
+  sequential: 'Correlativo (1, 2, 3…)',
+};
+
+/**
+ * Numera la selección en orden de lectura: filas de arriba abajo y, en cada
+ * fila, de izquierda a derecha. Muestra el resultado antes de aplicarlo.
+ */
+function NumberingSection({ elements, onApply }: {
+  elements: MapElement[];
+  onApply: (labels: Map<string, string>) => void;
+}) {
+  const [scheme, setScheme] = useState<NumberingScheme>('rows');
+  const [start, setStart] = useState(1);
+  const [prefix, setPrefix] = useState('');
+
+  const labels = useMemo(
+    () => numberElements(elements, { scheme, start, prefix }),
+    [elements, scheme, start, prefix],
+  );
+  const ordered = [...labels.values()];
+  const preview = ordered.length <= 3
+    ? ordered.join(', ')
+    : `${ordered[0]}, ${ordered[1]} … ${ordered[ordered.length - 1]}`;
+
+  return (
+    <section aria-label="Numerar" className={`flex flex-col gap-2 px-3 py-3 border-t ${border.subtle}`}>
+      <span className={FIELD_LABEL_CLS}>Numerar</span>
+      <select
+        aria-label="Esquema de numeración"
+        value={scheme}
+        onChange={e => setScheme(e.target.value as NumberingScheme)}
+        className={CONTROL_CLS}
+      >
+        {(Object.keys(SCHEME_LABELS) as NumberingScheme[]).map(s => (
+          <option key={s} value={s}>{SCHEME_LABELS[s]}</option>
+        ))}
+      </select>
+      <div className="grid grid-cols-2 gap-2">
+        <NumField label="Empezar en" value={start} onChange={setStart} />
+        {scheme === 'sequential' && (
+          <label className="flex flex-col gap-0.5">
+            <span className={FIELD_LABEL_CLS}>Prefijo</span>
+            <input
+              type="text"
+              value={prefix}
+              placeholder="Mesa "
+              onChange={e => setPrefix(e.target.value)}
+              className={CONTROL_CLS}
+            />
+          </label>
+        )}
+      </div>
+      <span data-vme-numbering-preview="" className={`text-[11px] ${text.faint} truncate`} title={preview}>
+        {preview}
+      </span>
+      <button type="button" onClick={() => onApply(labels)} className={BTN_CLS}>
+        Numerar {elements.length} elementos
+      </button>
+    </section>
+  );
+}
+
 // ─── Panel de pared ───────────────────────────────────────────────────────────
 
 const MATERIAL_LABELS: Record<WallMaterial, string> = {
@@ -233,6 +303,7 @@ export function PropertiesPanel({
   onChangeClickable,
   onDelete,
   onDuplicate,
+  onChangeLabels,
   compact = false,
   short = false,
   onClose,
@@ -275,11 +346,12 @@ export function PropertiesPanel({
     return (
       <div className={panelCls(compact, short)}>
         <PanelHeader title="Propiedades" compact={compact} onClose={onClose} />
-        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-4 text-center">
+        <div className="flex flex-col items-center justify-center gap-1 p-4 text-center">
           <span className={`text-2xl font-bold ${text.muted}`}>{count}</span>
           <span className={`text-xs ${text.faint}`}>elementos seleccionados</span>
         </div>
-        <div className="px-3 pb-3 flex flex-col gap-2">
+        {onChangeLabels && <NumberingSection elements={elements} onApply={onChangeLabels} />}
+        <div className={`mt-auto px-3 py-3 flex flex-col gap-2 border-t ${border.subtle}`}>
           <button type="button" onClick={() => onDuplicate(ids)} className={BTN_CLS}>
             Duplicar selección
           </button>
