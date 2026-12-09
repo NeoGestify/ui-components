@@ -33,6 +33,14 @@ function normalizeAngle(deg: number): number {
   return ((deg % 360) + 360) % 360;
 }
 
+/**
+ * Longitud de `px` píxeles de PANTALLA, sea cual sea el zoom. El lienzo fija
+ * `--vme-zoom` en el grupo que escala: así los trazos y el texto de los
+ * elementos no seleccionados se ajustan al zoom sin re-renderizar React.
+ * (En SVG, `px` en CSS son unidades de usuario del sistema local.)
+ */
+const screenPx = (px: number) => `calc(${px}px / var(--vme-zoom, 1))`;
+
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface ElementNodeProps {
@@ -40,6 +48,13 @@ interface ElementNodeProps {
   typeDef: ElementTypeDef;
   isSelected: boolean;
   tool: ToolMode;
+  /**
+   * Zoom del lienzo. Solo lo usan los controles de selección (tiradores, mango
+   * de giro), que necesitan coordenadas numéricas. El lienzo pasa el zoom real
+   * únicamente al elemento seleccionado y `1` al resto, de modo que hacer zoom
+   * no re-renderiza los demás `ElementNode` (memoizados); sus trazos y texto se
+   * escalan por CSS con `--vme-zoom`.
+   */
   zoom: number;
   svgRef: RefObject<SVGSVGElement | null>;
   panZoomRef: { current: PanZoomState };
@@ -100,13 +115,17 @@ function ElementNodeImpl({
   const cx = x + w / 2;
   const cy = y + h / 2;
 
+  // Solo para los controles de selección (ver la prop `zoom`).
   const sw = 1.5 / zoom;
   // El handle se dibuja algo mayor con el dedo, pero sobre todo se le añade una
   // zona de impacto invisible: 14 px es cómodo con ratón e inservible al tacto.
   const hs = (coarse ? 10 : 7) / zoom;   // handle half-size (visual)
   const grab = (coarse ? 22 : 9) / zoom; // half-size de la zona de impacto
   const rotOffset = (coarse ? 34 : 22) / zoom;  // rotate handle distance above bbox
-  const fontSize = Math.max(9 / zoom, Math.min(13 / zoom, h * 0.35));
+  // Entre 9 y 13 px de pantalla, y nunca más del 35 % del alto del elemento.
+  const fontSize = `clamp(${screenPx(9)}, ${h * 0.35}px, ${screenPx(13)})`;
+  // Trazo del contorno, en píxeles de pantalla (más grueso si está seleccionado).
+  const outlinePx = isSelected ? 2.25 : 1.5;
 
   // El lienzo está en modo visor cuando recibe un manejador de clic de visor.
   // En edición, un elemento `clickable` se edita como cualquier otro; el flag
@@ -309,6 +328,7 @@ function ElementNodeImpl({
   const bodyStyle: CSSProperties = {
     cursor: bodyCursor,
     pointerEvents: (passThrough && !viewerMode) || inertInViewer ? 'none' : 'auto',
+    strokeWidth: screenPx(outlinePx),
   };
 
   const bodyHandlers = {
@@ -361,7 +381,6 @@ function ElementNodeImpl({
           x={x} y={y} width={w} height={h}
           fill={fillColor}
           stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-          strokeWidth={isSelected ? sw * 1.5 : sw}
           {...bodyHandlers}
         >
           {tooltip && <title>{tooltip}</title>}
@@ -372,7 +391,6 @@ function ElementNodeImpl({
           cx={cx} cy={cy} rx={w / 2} ry={h / 2}
           fill={fillColor}
           stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-          strokeWidth={isSelected ? sw * 1.5 : sw}
           {...bodyHandlers}
         >
           {tooltip && <title>{tooltip}</title>}
@@ -383,7 +401,6 @@ function ElementNodeImpl({
           d={arrowPath(x, y, w, h)}
           fill={fillColor}
           stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-          strokeWidth={isSelected ? sw * 1.5 : sw}
           {...bodyHandlers}
         >
           {tooltip && <title>{tooltip}</title>}
@@ -395,7 +412,6 @@ function ElementNodeImpl({
         // Compensa el trazo para que se vea con el mismo grosor sin importar
         // cuánto se haya escalado la forma.
         const avgScale = Math.sqrt(Math.abs(scaleX * scaleY)) || 1;
-        const strokeWidth = sw / avgScale;
         return (
           <g transform={`translate(${x}, ${y}) scale(${scaleX}, ${scaleY})`}>
             <path
@@ -403,8 +419,8 @@ function ElementNodeImpl({
               fill={fillColor}
               fillRule={typeDef.fillRule ?? 'nonzero'}
               stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-              strokeWidth={isSelected ? strokeWidth * 1.5 : strokeWidth}
               {...bodyHandlers}
+              style={{ ...bodyStyle, strokeWidth: screenPx(outlinePx / avgScale) }}
             >
               {tooltip && <title>{tooltip}</title>}
             </path>
@@ -433,8 +449,9 @@ function ElementNodeImpl({
             fill={fillColor}
             color={typeDef.strokeColor}
             stroke={isSelected ? selectionStroke : undefined}
-            strokeWidth={isSelected ? (sw / avgScale) * 1.5 : undefined}
             {...bodyHandlers}
+            // En reposo no se impone grosor (ver arriba): solo al seleccionar.
+            style={{ ...bodyStyle, strokeWidth: isSelected ? screenPx(outlinePx / avgScale) : undefined }}
             dangerouslySetInnerHTML={{ __html: parsedSvg.innerHtml }}
           />
         );
@@ -470,8 +487,7 @@ function ElementNodeImpl({
                 x={x} y={y} width={w} height={h}
                 fill="none"
                 stroke={selectionStroke}
-                strokeWidth={sw * 1.5}
-                style={{ pointerEvents: 'none' }}
+                style={{ pointerEvents: 'none', strokeWidth: screenPx(2.25) }}
               />
             )}
           </>
@@ -482,9 +498,8 @@ function ElementNodeImpl({
             x={x} y={y} width={w} height={h}
             fill="none"
             stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-            strokeWidth={sw}
-            strokeDasharray={`${6 / zoom},${4 / zoom}`}
             {...bodyHandlers}
+            style={{ ...bodyStyle, strokeWidth: screenPx(1.5), strokeDasharray: `${screenPx(6)} ${screenPx(4)}` }}
           >
             <title>Imagen no disponible</title>
           </rect>
@@ -497,9 +512,8 @@ function ElementNodeImpl({
           x={cx} y={cy}
           textAnchor="middle"
           dominantBaseline="central"
-          fontSize={fontSize}
           fill={typeDef.strokeColor}
-          style={{ pointerEvents: 'none', userSelect: 'none' }}
+          style={{ pointerEvents: 'none', userSelect: 'none', fontSize }}
         >
           {label}
         </text>

@@ -227,8 +227,25 @@ export interface VenueMapEditorProps {
    * `onChange` are detected and ignored).
    */
   initialMap?: VenueMap;
-  /** Called every time the internal map state changes. */
+  /**
+   * Se llama cada vez que cambia el mapa interno, **incluido cada fotograma de
+   * un arrastre** (mover, girar o redimensionar un elemento, mover la planta).
+   * Sirve para reflejar el mapa en vivo; para guardarlo usa `onCommit`.
+   */
   onChange?: (map: VenueMap) => void;
+  /**
+   * Se llama solo con cambios **confirmados**: al soltar un arrastre, al
+   * colocar, borrar o editar algo, al deshacer o rehacer. Nunca a mitad de un
+   * gesto, ni al montar, ni cuando el mapa llega por `initialMap`.
+   *
+   * Es el sitio para guardar el mapa (API, `localStorage`): `onChange` se
+   * dispara unas 60 veces por segundo mientras se arrastra.
+   *
+   * ```tsx
+   * <VenueMapEditor initialMap={map} onCommit={m => api.saveMap(m)} />
+   * ```
+   */
+  onCommit?: (map: VenueMap) => void;
   width?: string | number;
   height?: string | number;
   gridSize?: number;

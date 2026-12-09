@@ -40,6 +40,8 @@ export { snapToGrid, snapPoint, findNearestNode } from './utils/snapUtils';
 export { parseSvgMarkup } from './utils/svgParser';
 export type { ParsedSvgMarkup } from './utils/svgParser';
 export { sanitizeImageSrc, fileToDataUri, IMAGE_ACCEPT } from './utils/imageSrc';
+export { normalizeVenueMap, normalizeLibrary, readVenueMapJson, readLibraryJson } from './utils/mapSchema';
+export type { SchemaResult } from './utils/mapSchema';
 export {
   containToFloor,
   elementCorners,

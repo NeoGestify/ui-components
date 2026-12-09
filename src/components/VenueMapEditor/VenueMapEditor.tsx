@@ -28,6 +28,7 @@ import { useSelection } from './hooks/useSelection';
 import { genId } from './utils/idGen';
 import { containToFloor, pointInPolygon } from './utils/collision';
 import { isClickable } from './utils/interaction';
+import { readVenueMapJson, readLibraryJson } from './utils/mapSchema';
 import { cn } from '../../internal/cn';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -119,6 +120,89 @@ function polygonToRect(area: FloorArea): FloorArea {
 const DEFAULT_WALL_THICKNESS = 8;
 /** Distancia (unidades de lienzo) por debajo de la cual dos nodos son el mismo. */
 const NODE_MERGE_DIST = 0.5;
+/** Tiempo que queda a la vista un aviso del editor (importación, librerías). */
+const NOTICE_MS = 6000;
+
+function findFloor(map: VenueMap, floorId: string): Floor | undefined {
+  return map.floors.find(f => f.id === floorId) ?? map.floors[0];
+}
+
+/**
+ * Aplica `fn` a la planta `floorId` del mapa. Si `fn` devuelve la misma
+ * planta, devuelve el mismo mapa: el historial lo trata como «sin cambios».
+ */
+function mapFloor(map: VenueMap, floorId: string, fn: (floor: Floor) => Floor): VenueMap {
+  const floor = findFloor(map, floorId);
+  if (!floor) return map;
+  const next = fn(floor);
+  return next === floor ? map : updateFloor(map, next);
+}
+
+/** Aplica `fn` a los elementos de `ids` de la planta (o a uno solo). */
+function mapElements(
+  floor: Floor,
+  ids: string | ReadonlySet<string>,
+  fn: (el: MapElement) => MapElement,
+): Floor {
+  const match = typeof ids === 'string' ? (id: string) => id === ids : (id: string) => ids.has(id);
+  let changed = false;
+  const elements = floor.elements.map(el => {
+    if (!match(el.id)) return el;
+    const next = fn(el);
+    if (next !== el) changed = true;
+    return next;
+  });
+  return changed ? { ...floor, elements } : floor;
+}
+
+interface WallIds { nodeA: string; nodeB: string; wall: string }
+
+/**
+ * Añade una pared a la planta. Es pura —los ids nuevos llegan en `ids`— para
+ * poder calcular el nodo final fuera de la actualización y aplicarla dentro
+ * de ella con el mismo resultado.
+ *
+ * Reutiliza un nodo existente en la misma posición. Sin esto, encadenar
+ * paredes o volver sobre un punto ya usado generaba nodos duplicados: las
+ * uniones no se ingletaban y al borrar una pared quedaban nodos huérfanos.
+ */
+function addWallToFloor(
+  floor: Floor,
+  x1: number, y1: number, x2: number, y2: number,
+  snapStartId: string | null, snapEndId: string | null,
+  ids: WallIds,
+): { floor: Floor; endId: string } {
+  const nodes: WallNode[] = [...floor.wallNodes];
+  const nodeAt = (x: number, y: number, snapId: string | null, newId: string): string => {
+    if (snapId) return snapId;
+    const existing = nodes.find(n => Math.hypot(n.x - x, n.y - y) < NODE_MERGE_DIST);
+    if (existing) return existing.id;
+    nodes.push({ id: newId, x, y });
+    return newId;
+  };
+
+  const nodeAId = nodeAt(x1, y1, snapStartId, ids.nodeA);
+  const nodeBId = nodeAt(x2, y2, snapEndId, ids.nodeB);
+
+  // Una pared que empieza y acaba en el mismo nodo no tiene geometría.
+  if (nodeAId === nodeBId) return { floor, endId: nodeBId };
+
+  // Evita duplicar una pared ya existente entre los mismos dos nodos.
+  const alreadyExists = floor.walls.some(w =>
+    (w.nodeAId === nodeAId && w.nodeBId === nodeBId) ||
+    (w.nodeAId === nodeBId && w.nodeBId === nodeAId),
+  );
+  if (alreadyExists) return { floor, endId: nodeBId };
+
+  const wall: Wall = {
+    id: ids.wall,
+    nodeAId,
+    nodeBId,
+    thickness: DEFAULT_WALL_THICKNESS,
+    material: 'concrete',
+  };
+  return { floor: { ...floor, wallNodes: nodes, walls: [...floor.walls, wall] }, endId: nodeBId };
+}
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -128,6 +212,7 @@ export function VenueMapEditor({
   libraryStorageKey = DEFAULT_LIBRARY_KEY,
   initialMap,
   onChange,
+  onCommit,
   width = '100%',
   height = '600px',
   gridSize = 20,
@@ -163,15 +248,17 @@ export function VenueMapEditor({
   //    map renders so all element type definitions are available immediately.
   const [persistedLibs, setPersistedLibs] = useLibraryStorage(libraryStorageKey);
 
-  const { map, canUndo, canRedo, push, replace, commit, undo: undoHistory, redo: redoHistory } = useHistory(
+  const { map, isLive, canUndo, canRedo, push, replace, commit, undo, redo } = useHistory(
     initialMapRef.current,
   );
   const { selectedIds, select, selectSet, clear: clearSelection } = useSelection();
 
-  // Deshacer/rehacer invalidan cualquier base de arrastre pendiente.
-  const liveBaseRef = useRef<VenueMap | null>(null);
-  const undo = useCallback(() => { liveBaseRef.current = null; undoHistory(); }, [undoHistory]);
-  const redo = useCallback(() => { liveBaseRef.current = null; redoHistory(); }, [redoHistory]);
+  // Último mapa renderizado, para los manejadores que necesitan LEER el estado
+  // (validar, calcular ids) sin depender de él: si dependiesen de `map`, su
+  // identidad cambiaría en cada fotograma de un arrastre y todos los
+  // `ElementNode` memoizados se re-renderizarían.
+  const mapRef = useRef(map);
+  mapRef.current = map;
 
   const [activeFloorId, setActiveFloorId] = useState<string>(
     () => initialMapRef.current.floors[0]?.id ?? '',
@@ -181,6 +268,14 @@ export function VenueMapEditor({
   const [zoom, setZoom] = useState(1);
   const [activePlaceTypeId, setActivePlaceTypeId] = useState<string | null>(null);
   const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
+
+  // ── Avisos (importación de mapas y librerías) ────────────────────────────
+  const [notice, setNotice] = useState<{ kind: 'error' | 'warning'; text: string } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const zoomByRef = useRef<(factor: number) => void>(() => undefined);
   const resetViewRef = useRef<() => void>(() => undefined);
@@ -247,28 +342,43 @@ export function VenueMapEditor({
   // in parent state and passing it back as initialMap would cause an infinite loop.
   const lastEmittedMap = useRef<VenueMap | undefined>(undefined);
   const prevInitial = useRef(initialMap);
+  /** Último mapa que entró por `initialMap`: cargarlo no es un cambio del usuario. */
+  const externalMap = useRef<VenueMap>(initialMapRef.current);
 
   // `onChange` se guarda en un ref: si el consumidor pasa una función en línea
   // (`onChange={m => setMap(m)}`), su identidad cambia en cada render y el
   // efecto se dispararía en bucle infinito al re-renderizar el padre.
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
 
   useEffect(() => {
     lastEmittedMap.current = map;
     onChangeRef.current?.(map);
   }, [map]);
 
+  // `onCommit` solo avisa de estados confirmados: no durante un gesto en vivo,
+  // ni al montar, ni cuando el mapa llega por `initialMap`.
+  const lastCommitted = useRef(map);
+  useEffect(() => {
+    if (isLive || map === lastCommitted.current) return;
+    lastCommitted.current = map;
+    if (map === externalMap.current) return;
+    onCommitRef.current?.(map);
+  }, [map, isLive]);
+
   useEffect(() => {
     if (!initialMap) return;
     if (initialMap === prevInitial.current) return;  // same reference, nothing to do
     prevInitial.current = initialMap;
     if (initialMap === lastEmittedMap.current) return; // echo of our own onChange, skip
+    externalMap.current = initialMap;
     push(initialMap);
     setActiveFloorId(initialMap.floors[0]?.id ?? '');
   }, [initialMap, push]);
 
-  const activeFloor = map.floors.find(f => f.id === activeFloorId) ?? map.floors[0];
+  const activeFloor = findFloor(map, activeFloorId);
 
   // Al cambiar de planta, la selección anterior apunta a elementos que ya no
   // están en pantalla: se descarta.
@@ -277,200 +387,188 @@ export function VenueMapEditor({
     setSelectedWallId(null);
   }, [activeFloorId, clearSelection]);
 
-  // ── Edición en vivo (arrastres) ──────────────────────────────────────────
-  // `replaceLive` guarda una única vez el mapa previo al gesto; `commitLive`
-  // lo apila como punto de deshacer. Sin esta base, deshacer tras arrastrar
-  // devolvía al último frame del arrastre en lugar de a la posición original.
-  const replaceLive = useCallback(
-    (next: VenueMap) => {
-      if (!liveBaseRef.current) liveBaseRef.current = map;
-      replace(next);
-    },
-    [map, replace],
-  );
-
-  const commitLive = useCallback(
-    (next: VenueMap) => {
-      const before = liveBaseRef.current ?? map;
-      liveBaseRef.current = null;
-      commit(before, next);
-    },
-    [map, commit],
-  );
-
+  // ── Actualizaciones de la planta activa ──────────────────────────────────
+  // Todas son funcionales (`planta => planta`) y solo dependen del id de la
+  // planta: conservan su identidad mientras se edita, y con ellas todos los
+  // manejadores de elementos que se pasan a `ElementNode`.
+  //
+  // - `replaceFloor`: fotograma de un gesto en vivo (sin historial).
+  // - `commitFloor` : cierra el gesto con UNA entrada de deshacer, la del
+  //   mapa previo al gesto (no la del último fotograma).
+  // - `pushFloor`   : cambio atómico (no proviene de un arrastre).
   const replaceFloor = useCallback(
-    (floor: Floor) => replaceLive(updateFloor(map, floor)),
-    [map, replaceLive],
+    (fn: (floor: Floor) => Floor) => replace(m => mapFloor(m, activeFloorId, fn)),
+    [activeFloorId, replace],
   );
-
-  /** Confirma un gesto en vivo sobre una planta. */
   const commitFloor = useCallback(
-    (floor: Floor) => commitLive(updateFloor(map, floor)),
-    [map, commitLive],
+    (fn: (floor: Floor) => Floor) => commit(m => mapFloor(m, activeFloorId, fn)),
+    [activeFloorId, commit],
   );
-
-  /** Cambio atómico (no proviene de un arrastre). */
   const pushFloor = useCallback(
-    (floor: Floor) => push(updateFloor(map, floor)),
-    [map, push],
+    (fn: (floor: Floor) => Floor) => push(m => mapFloor(m, activeFloorId, fn)),
+    [activeFloorId, push],
   );
 
   // ── Area resize (handle drag) ────────────────────────────────────────────
   const handleAreaResize = useCallback(
-    (updatedFloor: Floor) => replaceFloor(updatedFloor),
+    (updatedFloor: Floor) => replaceFloor(f => ({ ...f, area: updatedFloor.area })),
     [replaceFloor],
   );
 
   // ── Area resize commit (push to history) ─────────────────────────────────
   const handleAreaResizeCommit = useCallback(
-    (updatedFloor: Floor) => commitFloor(updatedFloor),
+    (updatedFloor: Floor) => commitFloor(f => ({ ...f, area: updatedFloor.area })),
     [commitFloor],
   );
 
   // ── Area move (body drag) ────────────────────────────────────────────────
   const handleAreaMove = useCallback(
     (dx: number, dy: number) => {
-      if (!activeFloor) return;
-      const area = activeFloor.area;
-      const newArea: FloorArea = area.shape === 'polygon'
-        ? { ...area, points: (area.points ?? []).map(([x, y]) => [x + dx, y + dy] as [number, number]) }
-        : { ...area, x: (area.x ?? 0) + dx, y: (area.y ?? 0) + dy };
-      replaceFloor({
-        ...activeFloor,
-        area: newArea,
-        wallNodes: activeFloor.wallNodes.map(n => ({ ...n, x: n.x + dx, y: n.y + dy })),
-        elements: activeFloor.elements.map(el => ({ ...el, x: el.x + dx, y: el.y + dy })),
+      replaceFloor(floor => {
+        const area = floor.area;
+        const newArea: FloorArea = area.shape === 'polygon'
+          ? { ...area, points: (area.points ?? []).map(([x, y]) => [x + dx, y + dy] as [number, number]) }
+          : { ...area, x: (area.x ?? 0) + dx, y: (area.y ?? 0) + dy };
+        return {
+          ...floor,
+          area: newArea,
+          wallNodes: floor.wallNodes.map(n => ({ ...n, x: n.x + dx, y: n.y + dy })),
+          elements: floor.elements.map(el => ({ ...el, x: el.x + dx, y: el.y + dy })),
+        };
       });
     },
-    [activeFloor, replaceFloor],
+    [replaceFloor],
   );
 
   // ── Area move commit ─────────────────────────────────────────────────────
   // El arrastre de la planta usa `replace` (sin historial) para no generar una
-  // entrada por frame; al soltar se confirma el estado final con `push`, que
-  // antes no ocurría: mover una planta no se podía deshacer.
-  const handleAreaMoveCommit = useCallback(() => {
-    commitLive(map);
-  }, [map, commitLive]);
+  // entrada por frame; al soltar se confirma el estado final.
+  const handleAreaMoveCommit = useCallback(() => commit(m => m), [commit]);
 
   // ── Area shape toggle ────────────────────────────────────────────────────
   const handleToggleAreaShape = useCallback(() => {
-    if (!activeFloor) return;
-    const { area } = activeFloor;
-    const newArea: FloorArea = area.shape === 'polygon'
-      ? polygonToRect(area)
-      : rectToPolygon(area);
-    pushFloor({ ...activeFloor, area: newArea });
-  }, [activeFloor, pushFloor]);
+    pushFloor(floor => ({
+      ...floor,
+      area: floor.area.shape === 'polygon' ? polygonToRect(floor.area) : rectToPolygon(floor.area),
+    }));
+  }, [pushFloor]);
 
   // ── Floor operations ─────────────────────────────────────────────────────
 
   const handleAddFloor = useCallback(() => {
-    const maxOrder = map.floors.reduce((m, f) => Math.max(m, f.order), -1);
-    const newFloor: Floor = {
-      id: genId(),
-      name: `Planta ${map.floors.length + 1}`,
-      order: maxOrder + 1,
-      area: { shape: 'rect', x: 60, y: 60, width: 600, height: 400 },
-      wallNodes: [],
-      walls: [],
-      elements: [],
-    };
-    const newMap: VenueMap = { ...map, floors: [...map.floors, newFloor] };
-    push(newMap);
-    setActiveFloorId(newFloor.id);
-  }, [map, push]);
+    const id = genId();
+    push(m => {
+      const maxOrder = m.floors.reduce((acc, f) => Math.max(acc, f.order), -1);
+      const newFloor: Floor = {
+        id,
+        name: `Planta ${m.floors.length + 1}`,
+        order: maxOrder + 1,
+        area: { shape: 'rect', x: 60, y: 60, width: 600, height: 400 },
+        wallNodes: [],
+        walls: [],
+        elements: [],
+      };
+      return { ...m, floors: [...m.floors, newFloor] };
+    });
+    setActiveFloorId(id);
+  }, [push]);
 
   const handleRenameFloor = useCallback(
     (id: string, name: string) => {
-      const floor = map.floors.find(f => f.id === id);
-      if (!floor) return;
-      push(updateFloor(map, { ...floor, name }));
+      push(m => {
+        const floor = m.floors.find(f => f.id === id);
+        if (!floor || floor.name === name) return m;
+        return updateFloor(m, { ...floor, name });
+      });
     },
-    [map, push],
+    [push],
   );
 
   const handleDeleteFloor = useCallback(
     (id: string) => {
-      if (map.floors.length <= 1) return;
-      const remaining = map.floors.filter(f => f.id !== id);
-      const newMap: VenueMap = { ...map, floors: remaining };
-      push(newMap);
+      const current = mapRef.current;
+      if (current.floors.length <= 1) return;
+      push(m => (m.floors.length <= 1 ? m : { ...m, floors: m.floors.filter(f => f.id !== id) }));
       if (activeFloorId === id) {
-        setActiveFloorId(remaining[0]?.id ?? '');
+        setActiveFloorId(current.floors.find(f => f.id !== id)?.id ?? '');
       }
     },
-    [map, push, activeFloorId],
+    [push, activeFloorId],
   );
 
   const handleReorderFloor = useCallback(
     (id: string, direction: 'left' | 'right') => {
-      const sorted = map.floors.slice().sort((a, b) => a.order - b.order);
-      const idx = sorted.findIndex(f => f.id === id);
-      if (idx < 0) return;
-      const swapIdx = direction === 'left' ? idx - 1 : idx + 1;
-      if (swapIdx < 0 || swapIdx >= sorted.length) return;
-      const a = sorted[idx];
-      const b = sorted[swapIdx];
-      const updatedFloors = map.floors.map(f => {
-        if (f.id === a.id) return { ...f, order: b.order };
-        if (f.id === b.id) return { ...f, order: a.order };
-        return f;
+      push(m => {
+        const sorted = m.floors.slice().sort((a, b) => a.order - b.order);
+        const idx = sorted.findIndex(f => f.id === id);
+        if (idx < 0) return m;
+        const swapIdx = direction === 'left' ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= sorted.length) return m;
+        const a = sorted[idx];
+        const b = sorted[swapIdx];
+        const floors = m.floors.map(f => {
+          if (f.id === a.id) return { ...f, order: b.order };
+          if (f.id === b.id) return { ...f, order: a.order };
+          return f;
+        });
+        return { ...m, floors };
       });
-      push({ ...map, floors: updatedFloors });
     },
-    [map, push],
+    [push],
   );
 
   // ── Export / Import ──────────────────────────────────────────────────────
 
   const handleExportMap = useCallback(() => {
-    const blob = new Blob([JSON.stringify(map, null, 2)], { type: 'application/json' });
+    const current = mapRef.current;
+    const blob = new Blob([JSON.stringify(current, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${map.name || 'mapa'}.json`;
+    a.download = `${current.name || 'mapa'}.json`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [map]);
+  }, []);
 
   const handleImportMap = useCallback(
     (file: File) => {
-      const reader = new FileReader();
-      reader.onload = e => {
-        try {
-          const parsed = JSON.parse(e.target?.result as string) as VenueMap;
-          push(parsed);
-          setActiveFloorId(parsed.floors[0]?.id ?? '');
-        } catch {
-          // ignore parse errors
-        }
-      };
-      reader.readAsText(file);
+      file.text().then(
+        text => {
+          const { value, error, warnings } = readVenueMapJson(text);
+          if (!value) {
+            setNotice({ kind: 'error', text: `No se pudo importar «${file.name}»: ${error}` });
+            return;
+          }
+          push(value);
+          setActiveFloorId(value.floors[0]?.id ?? '');
+          setNotice(warnings.length > 0 ? { kind: 'warning', text: warnings.join(' ') } : null);
+        },
+        () => setNotice({ kind: 'error', text: `No se pudo leer «${file.name}».` }),
+      );
     },
     [push],
   );
 
   const handleLoadLibrary = useCallback(
     (file: File) => {
-      const reader = new FileReader();
-      reader.onload = e => {
-        try {
-          const parsed = JSON.parse(e.target?.result as string) as ElementLibrary;
+      file.text().then(
+        text => {
+          const { value: parsed, error, warnings } = readLibraryJson(text);
+          if (!parsed) {
+            setNotice({ kind: 'error', text: `No se pudo cargar «${file.name}»: ${error}` });
+            return;
+          }
           // 1. Persist to localStorage — new groups added, existing groups get
           //    only the new element IDs appended (no overwrites).
-          const mergedPersisted = mergeLibraries(persistedLibs, parsed);
-          setPersistedLibs(mergedPersisted);
+          setPersistedLibs(mergeLibraries(persistedLibs, parsed));
           // 2. Same deep-merge into map.libraries for portability.
-          const mergedMap = mergeLibraries(map.libraries ?? {}, parsed);
-          push({ ...map, libraries: mergedMap });
-        } catch {
-          // ignore parse errors
-        }
-      };
-      reader.readAsText(file);
+          push(m => ({ ...m, libraries: mergeLibraries(m.libraries ?? {}, parsed) }));
+          setNotice(warnings.length > 0 ? { kind: 'warning', text: warnings.join(' ') } : null);
+        },
+        () => setNotice({ kind: 'error', text: `No se pudo leer «${file.name}».` }),
+      );
     },
-    [map, push, persistedLibs, setPersistedLibs],
+    [push, persistedLibs, setPersistedLibs],
   );
 
   const handleRemoveLibraryGroup = useCallback(
@@ -480,224 +578,160 @@ export function VenueMapEditor({
       delete newPersistedLibs[groupId];
       setPersistedLibs(newPersistedLibs);
       // Remove from map.libraries too
-      const libs = { ...(map.libraries ?? {}) };
-      delete libs[groupId];
-      push({ ...map, libraries: Object.keys(libs).length > 0 ? libs : undefined });
+      push(m => {
+        if (!m.libraries?.[groupId]) return m;
+        const libs = { ...m.libraries };
+        delete libs[groupId];
+        return { ...m, libraries: Object.keys(libs).length > 0 ? libs : undefined };
+      });
     },
-    [map, push, persistedLibs, setPersistedLibs],
+    [push, persistedLibs, setPersistedLibs],
   );
 
   // ── Wall operations ──────────────────────────────────────────────────────
 
-
   const handleAddWall = useCallback(
     (x1: number, y1: number, x2: number, y2: number,
      snapStartId: string | null, snapEndId: string | null): string | undefined => {
-      if (!activeFloor) return undefined;
-      const nodes: WallNode[] = [...activeFloor.wallNodes];
-
-      /**
-       * Reutiliza un nodo existente en la misma posición (o crea uno nuevo).
-       * Sin esto, encadenar paredes o volver sobre un punto ya usado generaba
-       * nodos duplicados: las uniones no se ingletaban y al borrar una pared
-       * quedaban nodos huérfanos.
-       */
-      const nodeAt = (x: number, y: number, snapId: string | null): string => {
-        if (snapId) return snapId;
-        const existing = nodes.find(n => Math.hypot(n.x - x, n.y - y) < NODE_MERGE_DIST);
-        if (existing) return existing.id;
-        const n: WallNode = { id: genId(), x, y };
-        nodes.push(n);
-        return n.id;
-      };
-
-      const nodeAId = nodeAt(x1, y1, snapStartId);
-      const nodeBId = nodeAt(x2, y2, snapEndId);
-
-      // Una pared que empieza y acaba en el mismo nodo no tiene geometría.
-      if (nodeAId === nodeBId) return nodeBId;
-
-      // Evita duplicar una pared ya existente entre los mismos dos nodos.
-      const alreadyExists = activeFloor.walls.some(w =>
-        (w.nodeAId === nodeAId && w.nodeBId === nodeBId) ||
-        (w.nodeAId === nodeBId && w.nodeBId === nodeAId),
-      );
-      if (alreadyExists) return nodeBId;
-
-      const newWall: Wall = {
-        id: genId(),
-        nodeAId,
-        nodeBId,
-        thickness: DEFAULT_WALL_THICKNESS,
-        material: 'concrete',
-      };
-
-      pushFloor({ ...activeFloor, wallNodes: nodes, walls: [...activeFloor.walls, newWall] });
-      return nodeBId;
+      const floor = findFloor(mapRef.current, activeFloorId);
+      if (!floor) return undefined;
+      const ids: WallIds = { nodeA: genId(), nodeB: genId(), wall: genId() };
+      // El id del nodo final se necesita YA (para encadenar la siguiente
+      // pared); la actualización repite el mismo cálculo puro sobre el estado
+      // más reciente.
+      const { endId } = addWallToFloor(floor, x1, y1, x2, y2, snapStartId, snapEndId, ids);
+      pushFloor(f => addWallToFloor(f, x1, y1, x2, y2, snapStartId, snapEndId, ids).floor);
+      return endId;
     },
-    [activeFloor, pushFloor],
+    [activeFloorId, pushFloor],
   );
 
   const handleDeleteWall = useCallback(
     (wallId: string) => {
-      if (!activeFloor) return;
       setSelectedWallId(prev => (prev === wallId ? null : prev));
-      const remainingWalls = activeFloor.walls.filter(w => w.id !== wallId);
-      const usedNodeIds = new Set(remainingWalls.flatMap(w => [w.nodeAId, w.nodeBId]));
-      const remainingNodes = activeFloor.wallNodes.filter(n => usedNodeIds.has(n.id));
-      pushFloor({ ...activeFloor, walls: remainingWalls, wallNodes: remainingNodes });
+      pushFloor(floor => {
+        const walls = floor.walls.filter(w => w.id !== wallId);
+        if (walls.length === floor.walls.length) return floor;
+        const usedNodeIds = new Set(walls.flatMap(w => [w.nodeAId, w.nodeBId]));
+        return { ...floor, walls, wallNodes: floor.wallNodes.filter(n => usedNodeIds.has(n.id)) };
+      });
     },
-    [activeFloor, pushFloor],
+    [pushFloor],
   );
 
   const handleChangeWall = useCallback(
     (wallId: string, patch: Partial<Pick<Wall, 'thickness' | 'material'>>) => {
-      if (!activeFloor) return;
-      pushFloor({
-        ...activeFloor,
-        walls: activeFloor.walls.map(w => (w.id === wallId ? { ...w, ...patch } : w)),
-      });
+      pushFloor(floor => ({
+        ...floor,
+        walls: floor.walls.map(w => (w.id === wallId ? { ...w, ...patch } : w)),
+      }));
     },
-    [activeFloor, pushFloor],
+    [pushFloor],
   );
 
   // ── Element operations ───────────────────────────────────────────────────
+  // Todos estos manejadores llegan a cada `ElementNode`: deben ser estables.
 
   const handleMoveElement = useCallback(
     (id: string, x: number, y: number) => {
-      if (!activeFloor) return;
-      const el = activeFloor.elements.find(e => e.id === id);
-      if (!el) return;
-      const { x: cx, y: cy } = containToFloor(x, y, el.width, el.height, el.rotation, activeFloor.area, containment);
-      replaceFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(e => e.id === id ? { ...e, x: cx, y: cy } : e),
-      });
+      replaceFloor(floor => mapElements(floor, id, el => {
+        const c = containToFloor(x, y, el.width, el.height, el.rotation, floor.area, containment);
+        return c.x === el.x && c.y === el.y ? el : { ...el, x: c.x, y: c.y };
+      }));
     },
-    [activeFloor, replaceFloor, containment],
+    [replaceFloor, containment],
   );
 
   const handleMoveCommit = useCallback(
     (id: string, x: number, y: number) => {
-      if (!activeFloor) return;
-      const el = activeFloor.elements.find(e => e.id === id);
-      if (!el) return;
-      const { x: cx, y: cy } = containToFloor(x, y, el.width, el.height, el.rotation, activeFloor.area, containment);
-      commitFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(e => e.id === id ? { ...e, x: cx, y: cy } : e),
-      });
+      commitFloor(floor => mapElements(floor, id, el => {
+        const c = containToFloor(x, y, el.width, el.height, el.rotation, floor.area, containment);
+        return c.x === el.x && c.y === el.y ? el : { ...el, x: c.x, y: c.y };
+      }));
     },
-    [activeFloor, commitFloor, containment],
+    [commitFloor, containment],
   );
 
   const handleResizeElement = useCallback(
     (id: string, x: number, y: number, w: number, h: number) => {
-      if (!activeFloor) return;
-      replaceFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(el =>
-          el.id === id ? { ...el, x, y, width: w, height: h } : el,
-        ),
-      });
+      replaceFloor(floor => mapElements(floor, id, el => ({ ...el, x, y, width: w, height: h })));
     },
-    [activeFloor, replaceFloor],
+    [replaceFloor],
   );
 
   const handleResizeCommit = useCallback(
     (id: string, x: number, y: number, w: number, h: number) => {
-      if (!activeFloor) return;
-      commitFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(el =>
-          el.id === id ? { ...el, x, y, width: w, height: h } : el,
-        ),
-      });
+      commitFloor(floor => mapElements(floor, id, el => ({ ...el, x, y, width: w, height: h })));
     },
-    [activeFloor, commitFloor],
+    [commitFloor],
   );
 
   const handleRotateElement = useCallback(
     (id: string, rotation: number) => {
-      if (!activeFloor) return;
-      replaceFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(el =>
-          el.id === id ? { ...el, rotation } : el,
-        ),
-      });
+      replaceFloor(floor => mapElements(floor, id, el => ({ ...el, rotation })));
     },
-    [activeFloor, replaceFloor],
+    [replaceFloor],
   );
 
   const handleRotateCommit = useCallback(
     (id: string, rotation: number) => {
-      if (!activeFloor) return;
-      commitFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(el => {
-          if (el.id !== id) return el;
-          // Al girar, las esquinas pueden salir del suelo: se recontiene con el
-          // nuevo ángulo.
-          const { x, y } = containToFloor(el.x, el.y, el.width, el.height, rotation, activeFloor.area, containment);
-          return { ...el, x, y, rotation };
-        }),
-      });
+      commitFloor(floor => mapElements(floor, id, el => {
+        // Al girar, las esquinas pueden salir del suelo: se recontiene con el
+        // nuevo ángulo.
+        const { x, y } = containToFloor(el.x, el.y, el.width, el.height, rotation, floor.area, containment);
+        return { ...el, x, y, rotation };
+      }));
     },
-    [activeFloor, commitFloor, containment],
-  );
-
-  const handleDeleteElement = useCallback(
-    (id: string) => {
-      if (!activeFloor) return;
-      clearSelection();
-      pushFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.filter(el => el.id !== id),
-      });
-    },
-    [activeFloor, pushFloor, clearSelection],
+    [commitFloor, containment],
   );
 
   const handleDeleteElements = useCallback(
     (ids: string[]) => {
-      if (!activeFloor) return;
       const idSet = new Set(ids);
       clearSelection();
-      pushFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.filter(el => !idSet.has(el.id)),
+      pushFloor(floor => {
+        const elements = floor.elements.filter(el => !idSet.has(el.id));
+        return elements.length === floor.elements.length ? floor : { ...floor, elements };
       });
     },
-    [activeFloor, pushFloor, clearSelection],
+    [pushFloor, clearSelection],
+  );
+
+  const handleDeleteElement = useCallback(
+    (id: string) => handleDeleteElements([id]),
+    [handleDeleteElements],
   );
 
   const handleDuplicateElements = useCallback(
     (ids: string[]) => {
-      if (!activeFloor) return;
+      const floor = findFloor(mapRef.current, activeFloorId);
+      if (!floor) return;
       const idSet = new Set(ids);
-      const copies: MapElement[] = activeFloor.elements
+      // Las copias (y sus ids) se calculan una sola vez, fuera de la
+      // actualización: así la selección apunta exactamente a lo que se añade.
+      const copies: MapElement[] = floor.elements
         .filter(el => idSet.has(el.id))
         .map(el => {
           // La copia se desplaza 20 px, pero recortada al área: si no, duplicar
           // un elemento pegado al borde lo dejaba fuera de la planta.
-          const { x, y } = containToFloor(el.x + 20, el.y + 20, el.width, el.height, el.rotation, activeFloor.area, containment);
+          const { x, y } = containToFloor(el.x + 20, el.y + 20, el.width, el.height, el.rotation, floor.area, containment);
           return { ...el, id: genId(), x, y };
         });
-      const newFloor = { ...activeFloor, elements: [...activeFloor.elements, ...copies] };
-      pushFloor(newFloor);
+      if (copies.length === 0) return;
+      pushFloor(f => ({ ...f, elements: [...f.elements, ...copies] }));
       selectSet(copies.map(c => c.id));
     },
-    [activeFloor, pushFloor, selectSet, containment],
+    [activeFloorId, pushFloor, selectSet, containment],
   );
 
   const handlePlaceElement = useCallback(
     (canvasX: number, canvasY: number) => {
-      if (!activeFloor || !activePlaceTypeId) return;
+      const floor = findFloor(mapRef.current, activeFloorId);
+      if (!floor || !activePlaceTypeId) return;
       const typeDef = elementTypeDefs.get(activePlaceTypeId);
       if (!typeDef) return;
 
-      const { area } = activeFloor;
+      const { area } = floor;
       if (area.shape === 'rect') {
         const ax = area.x ?? 0, ay = area.y ?? 0;
         const aw = area.width ?? 0, ah = area.height ?? 0;
@@ -726,54 +760,37 @@ export function VenueMapEditor({
         height: typeDef.defaultHeight,
         rotation: 0,
       };
-      pushFloor({ ...activeFloor, elements: [...activeFloor.elements, newEl] });
+      pushFloor(f => ({ ...f, elements: [...f.elements, newEl] }));
       select(newEl.id, false);
     },
-    [activeFloor, activePlaceTypeId, elementTypeDefs, pushFloor, select, containment],
+    [activeFloorId, activePlaceTypeId, elementTypeDefs, pushFloor, select, containment],
   );
 
   const handleChangeLabel = useCallback(
     (id: string, label: string) => {
-      if (!activeFloor) return;
-      pushFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(el =>
-          el.id === id ? { ...el, label } : el,
-        ),
-      });
+      pushFloor(floor => mapElements(floor, id, el => (el.label === label ? el : { ...el, label })));
     },
-    [activeFloor, pushFloor],
+    [pushFloor],
   );
 
   const handleChangeGeometry = useCallback(
     (id: string, x: number, y: number, w: number, h: number, r: number) => {
-      if (!activeFloor) return;
-      // Los valores tecleados en el panel también se contienen al suelo.
-      const { x: cx, y: cy } = containToFloor(x, y, w, h, r, activeFloor.area, containment);
-      pushFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(el =>
-          el.id === id ? { ...el, x: cx, y: cy, width: w, height: h, rotation: r } : el,
-        ),
-      });
+      pushFloor(floor => mapElements(floor, id, el => {
+        // Los valores tecleados en el panel también se contienen al suelo.
+        const c = containToFloor(x, y, w, h, r, floor.area, containment);
+        return { ...el, x: c.x, y: c.y, width: w, height: h, rotation: r };
+      }));
     },
-    [activeFloor, pushFloor, containment],
+    [pushFloor, containment],
   );
 
   const handleChangeClickable = useCallback(
     (id: string, clickable: boolean) => {
-      if (!activeFloor) return;
-      pushFloor({
-        ...activeFloor,
-        elements: activeFloor.elements.map(el =>
-          el.id === id ? { ...el, clickable } : el,
-        ),
-      });
+      pushFloor(floor => mapElements(floor, id, el => (el.clickable === clickable ? el : { ...el, clickable })));
     },
-    [activeFloor, pushFloor],
+    [pushFloor],
   );
 
-  // ── Viewer element click (type-specific handler → generic fallback) ─────
   const handleSelectWall = useCallback((id: string | null) => {
     setSelectedWallId(id);
     if (id) clearSelection();
@@ -789,21 +806,32 @@ export function VenueMapEditor({
     selectSet(ids, additive);
   }, [selectSet]);
 
+  // ── Viewer element click (type-specific handler → generic fallback) ─────
+  // Los manejadores del consumidor van en refs: suelen ser funciones en línea
+  // y, como este callback llega a cada `ElementNode`, su identidad cambiante
+  // re-renderizaría el mapa entero con cada render del padre.
+  const onElementClickRef = useRef(onElementClick);
+  onElementClickRef.current = onElementClick;
+  const onElementTypeClickRef = useRef(onElementTypeClick);
+  onElementTypeClickRef.current = onElementTypeClick;
+  const elementTypeDefsRef = useRef(elementTypeDefs);
+  elementTypeDefsRef.current = elementTypeDefs;
+
   const handleViewerElementClick = useCallback(
     (id: string) => {
-      const el = activeFloor?.elements.find(e => e.id === id);
+      const el = findFloor(mapRef.current, activeFloorId)?.elements.find(e => e.id === id);
       if (!el) return;
       // El clic solo cuenta si el elemento es clickable (el nodo ya lo filtra;
       // esto es una segunda barrera por si se invoca desde otro sitio).
-      if (!isClickable(el, elementTypeDefs.get(el.type))) return;
-      const typeHandler = onElementTypeClick?.[el.type];
+      if (!isClickable(el, elementTypeDefsRef.current.get(el.type))) return;
+      const typeHandler = onElementTypeClickRef.current?.[el.type];
       if (typeHandler) {
         typeHandler(el);
       } else {
-        onElementClick?.(el);
+        onElementClickRef.current?.(el);
       }
     },
-    [activeFloor, elementTypeDefs, onElementClick, onElementTypeClick],
+    [activeFloorId],
   );
 
   const hasViewerHandlers = !!(onElementClick || onElementTypeClick);
@@ -834,16 +862,12 @@ export function VenueMapEditor({
 
   // ── Nudge con flechas ────────────────────────────────────────────────────
   const nudgeSelection = useCallback((dx: number, dy: number) => {
-    if (!activeFloor || selectedIds.size === 0) return;
-    pushFloor({
-      ...activeFloor,
-      elements: activeFloor.elements.map(el => {
-        if (!selectedIds.has(el.id)) return el;
-        const { x, y } = containToFloor(el.x + dx, el.y + dy, el.width, el.height, el.rotation, activeFloor.area, containment);
-        return { ...el, x, y };
-      }),
-    });
-  }, [activeFloor, selectedIds, pushFloor, containment]);
+    if (selectedIds.size === 0) return;
+    pushFloor(floor => mapElements(floor, selectedIds, el => {
+      const { x, y } = containToFloor(el.x + dx, el.y + dy, el.width, el.height, el.rotation, floor.area, containment);
+      return { ...el, x, y };
+    }));
+  }, [selectedIds, pushFloor, containment]);
 
   // ── Keyboard shortcuts ───────────────────────────────────────────────────
   // Los atajos se escuchan en el contenedor, no en `window`: antes cualquier
@@ -884,7 +908,8 @@ export function VenueMapEditor({
       }
       if (ctrl && (e.key === 'a' || e.key === 'A')) {
         e.preventDefault();
-        if (activeFloor) handleSelectSet(activeFloor.elements.map(el => el.id), false);
+        const floor = findFloor(mapRef.current, activeFloorId);
+        if (floor) handleSelectSet(floor.elements.map(el => el.id), false);
         return;
       }
       if (ctrl && e.key === '0') { e.preventDefault(); resetViewRef.current(); return; }
@@ -921,7 +946,7 @@ export function VenueMapEditor({
 
     node.addEventListener('keydown', onKey);
     return () => node.removeEventListener('keydown', onKey);
-  }, [undo, redo, selectedIds, selectedWallId, activeFloor, gridSize, effectiveReadOnly,
+  }, [undo, redo, selectedIds, selectedWallId, activeFloorId, gridSize, effectiveReadOnly,
       handleDuplicateElements, handleDeleteElements, handleDeleteWall, handleSelectSet,
       nudgeSelection, clearSelection]);
 
@@ -1077,6 +1102,39 @@ export function VenueMapEditor({
               onRegisterResetView={registerResetView}
               layoutSignal={layoutSignal}
             />
+          )}
+
+          {/* Aviso de importación: antes un archivo inválido fallaba en silencio. */}
+          {notice && (
+            <div
+              role={notice.kind === 'error' ? 'alert' : 'status'}
+              className="absolute inset-x-0 top-3 flex justify-center px-3 pointer-events-none"
+            >
+              <div
+                className="flex max-w-xl items-start gap-3 rounded-lg px-4 py-2 text-xs shadow-lg pointer-events-auto"
+                style={{
+                  background: notice.kind === 'error'
+                    ? (theme === 'dark' ? '#450a0a' : '#fef2f2')
+                    : (theme === 'dark' ? '#422006' : '#fffbeb'),
+                  color: notice.kind === 'error'
+                    ? (theme === 'dark' ? '#fecaca' : '#991b1b')
+                    : (theme === 'dark' ? '#fde68a' : '#92400e'),
+                  border: `1px solid ${notice.kind === 'error'
+                    ? (theme === 'dark' ? '#7f1d1d' : '#fecaca')
+                    : (theme === 'dark' ? '#713f12' : '#fde68a')}`,
+                }}
+              >
+                <span className="flex-1">{notice.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  aria-label="Cerrar aviso"
+                  className="cursor-pointer font-semibold opacity-70 hover:opacity-100"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
           )}
         </div>
 

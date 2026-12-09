@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState, useCallback, useMemo, useId } from 'react';
-import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, CSSProperties } from 'react';
 import type { Floor, WallNode, ElementTypeDef, ToolMode } from '../types';
 import type { PanZoomState, Bounds } from '../hooks/usePanZoom';
 import type { VenuePalette } from '../theme';
@@ -465,7 +465,7 @@ export function EditorCanvas({
       setLasso({ x: cx, y: cy, w: 0, h: 0 });
     }
   }, [handlePanPointerDown, tool, toCanvas, gridSize, snapEnabled,
-      wallDraw, floor, findSnapNode, clampToArea, onAddWall, onPlaceElement, beginPinch]);
+      wallDraw, floor, findSnapNode, clampToArea, onAddWall, onPlaceElement, beginPinch, markUserAdjusted]);
 
   const handleSvgPointerMove = useCallback((e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'touch' && touchPoints.current.has(e.pointerId)) {
@@ -591,7 +591,12 @@ export function EditorCanvas({
       onPointerCancel={handleSvgPointerCancel}
       onContextMenu={handleContextMenu}
     >
-      <g transform={`translate(${panX}, ${panY}) scale(${zoom})`}>
+      {/* `--vme-zoom` permite a los elementos ajustar trazo y texto al zoom
+          por CSS, sin re-renderizarse (ver `ElementNode`). */}
+      <g
+        transform={`translate(${panX}, ${panY}) scale(${zoom})`}
+        style={{ '--vme-zoom': zoom } as CSSProperties}
+      >
         {/* Canvas background */}
         <rect
           x={-PLANE} y={-PLANE} width={PLANE * 2} height={PLANE * 2}
@@ -637,14 +642,17 @@ export function EditorCanvas({
           const typeDef = elementTypeDefs.get(el.type);
           if (!typeDef) return null;
           const status = statusMap?.get(el.id);
+          const isSelected = selectedIds.has(el.id);
           return (
             <ElementNode
               key={el.id}
               element={el}
               typeDef={typeDef}
-              isSelected={selectedIds.has(el.id)}
+              isSelected={isSelected}
               tool={tool}
-              zoom={zoom}
+              // Solo el seleccionado necesita el zoom (para sus tiradores): al
+              // resto se le pasa un valor fijo y `memo` los salta al hacer zoom.
+              zoom={isSelected ? zoom : 1}
               svgRef={svgRef}
               panZoomRef={panZoomRef}
               snapEnabled={snapEnabled}

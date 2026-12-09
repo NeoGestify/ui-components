@@ -1,5 +1,44 @@
 # Changelog
 
+## 3.11.0
+
+### `VenueMapEditor`: más rápido al arrastrar y hacer zoom, `onCommit` e importación validada
+
+**Arrastrar ya no repinta el mapa entero.** Los manejadores que el editor pasa a
+cada elemento dependían del mapa, así que cambiaban en cada fotograma de un
+arrastre y todos los elementos se volvían a pintar aunque solo se moviese uno.
+Ahora las ediciones son actualizaciones funcionales y los manejadores son
+estables: solo se repinta lo que cambia. Con 20 elementos, arrastrar uno durante
+20 fotogramas pasó de 924 renders de elementos a 40.
+
+**El zoom tampoco.** Trazos y etiquetas se ajustan al zoom por CSS (variable
+`--vme-zoom`); solo el elemento seleccionado recibe el zoom, para sus tiradores.
+Tres pasos de zoom pasaron de 120 renders de elementos a 0. En pantalla se ve igual.
+
+**`onCommit`**, prop nueva: avisa solo de cambios confirmados (al soltar un
+arrastre, colocar, borrar, editar, deshacer o rehacer); nunca a mitad de un
+gesto, ni al montar, ni cuando el mapa llega por `initialMap`. `onChange` sigue
+disparándose en cada fotograma, como antes: para guardar el mapa en una API o en
+`localStorage`, usa `onCommit`.
+
+```tsx
+<VenueMapEditor initialMap={map} onCommit={m => api.saveMap(m)} />
+```
+
+**Importar mapas y librerías valida el archivo.** Antes el JSON entraba tal
+cual: un archivo que no era JSON fallaba sin decir nada, y una planta sin
+`elements` o un elemento sin `width` rompían el editor. Ahora se corrige lo que
+tiene arreglo (valores por defecto, ids repetidos), se descarta lo que no, y el
+editor muestra un aviso con lo que pasó («El archivo no trae plantas: ¿es una
+librería en vez de un mapa?», «Se descartaron 2 elementos incompletos»). Las
+funciones quedan exportadas para validar mapas que llegan de una API:
+`normalizeVenueMap`, `normalizeLibrary`, `readVenueMapJson` y `readLibraryJson`.
+
+Además, deshacer a mitad de un arrastre vuelve al estado de antes del gesto, y
+los cambios que no cambian nada (renombrar con el mismo nombre, por ejemplo) ya
+no dejan un paso de deshacer vacío. Hay pruebas nuevas para el historial, la
+validación, la contención en el suelo y el inglete de las paredes.
+
 ## 3.10.8
 
 ### Skill para que los agentes hagan librerías del VenueMap
