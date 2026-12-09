@@ -67,6 +67,15 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: copiar, cortar y pegar
+
+`Ctrl+C`, `Ctrl+X` y `Ctrl+V`, con botones Copiar y Pegar en la barra para
+pantallas táctiles. Se puede pegar en la misma planta (cada pegado se desplaza
+20 px) o en otra, donde el primer pegado cae en la misma posición: útil para
+repetir una disposición entre plantas. Tras cortar, el primer pegado devuelve
+los elementos a su sitio. Lo pegado se contiene en el suelo como una pieza y
+queda seleccionado; cada pegado es un paso de deshacer.
+
 ### `VenueMapEditor`: numeración automática
 
 Con varios elementos seleccionados, el panel tiene una sección «Numerar»:

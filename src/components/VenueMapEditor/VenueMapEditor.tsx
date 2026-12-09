@@ -33,6 +33,8 @@ import { containGroup, translateGroup } from './utils/groupTransform';
 import type { ElementGeom } from './utils/groupTransform';
 import { DEFAULT_PLACE_GRID, gridBlock, normalizePlaceGrid } from './utils/placement';
 import type { PlaceGrid } from './utils/placement';
+import { copyToClipboard, pasteFromClipboard } from './utils/clipboard';
+import type { ElementClipboard } from './utils/clipboard';
 import { cn } from '../../internal/cn';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -786,6 +788,35 @@ export function VenueMapEditor({
     [activeFloorId, pushFloor, selectSet, containment],
   );
 
+  // ── Portapapeles ──────────────────────────────────────────────────────────
+  // En un ref (no se pinta) más un booleano de estado para habilitar «Pegar».
+  // `pasteCounts` cuenta los pegados por planta para escalonarlos.
+  const clipboardRef = useRef<{ clip: ElementClipboard; pasteCounts: Map<string, number> } | null>(null);
+  const [hasClipboard, setHasClipboard] = useState(false);
+
+  const handleCopy = useCallback((ids: Iterable<string>, cut = false) => {
+    const floor = findFloor(mapRef.current, activeFloorId);
+    if (!floor) return false;
+    const idSet = new Set(ids);
+    const els = floor.elements.filter(el => idSet.has(el.id));
+    if (els.length === 0) return false;
+    clipboardRef.current = { clip: copyToClipboard(floor.id, els, cut), pasteCounts: new Map() };
+    setHasClipboard(true);
+    return true;
+  }, [activeFloorId]);
+
+  const handlePaste = useCallback(() => {
+    const cb = clipboardRef.current;
+    const floor = findFloor(mapRef.current, activeFloorId);
+    if (!cb || !floor) return;
+    const nth = cb.pasteCounts.get(floor.id) ?? 0;
+    const pasted = pasteFromClipboard(cb.clip, floor, nth, genId, containment);
+    if (pasted.length === 0) return;
+    cb.pasteCounts.set(floor.id, nth + 1);
+    pushFloor(f => ({ ...f, elements: [...f.elements, ...pasted] }));
+    selectSet(pasted.map(e => e.id));
+  }, [activeFloorId, containment, pushFloor, selectSet]);
+
   const handlePlaceElement = useCallback(
     (canvasX: number, canvasY: number) => {
       const floor = findFloor(mapRef.current, activeFloorId);
@@ -970,6 +1001,22 @@ export function VenueMapEditor({
         if (selectedIds.size > 0) handleDuplicateElements([...selectedIds]);
         return;
       }
+      if (ctrl && (e.key === 'c' || e.key === 'C')) {
+        if (selectedIds.size > 0) { e.preventDefault(); handleCopy(selectedIds); }
+        return;
+      }
+      if (ctrl && (e.key === 'x' || e.key === 'X')) {
+        if (selectedIds.size > 0) {
+          e.preventDefault();
+          if (handleCopy(selectedIds, true)) handleDeleteElements([...selectedIds]);
+        }
+        return;
+      }
+      if (ctrl && (e.key === 'v' || e.key === 'V')) {
+        e.preventDefault();
+        handlePaste();
+        return;
+      }
       if (ctrl && (e.key === 'a' || e.key === 'A')) {
         e.preventDefault();
         const floor = findFloor(mapRef.current, activeFloorId);
@@ -1011,7 +1058,7 @@ export function VenueMapEditor({
     node.addEventListener('keydown', onKey);
     return () => node.removeEventListener('keydown', onKey);
   }, [undo, redo, selectedIds, selectedWallId, activeFloorId, gridSize, effectiveReadOnly,
-      handleDuplicateElements, handleDeleteElements, handleDeleteWall, handleSelectSet,
+      handleDuplicateElements, handleDeleteElements, handleCopy, handlePaste, handleDeleteWall, handleSelectSet,
       nudgeSelection, clearSelection]);
 
   // ── Container style ──────────────────────────────────────────────────────
@@ -1108,6 +1155,10 @@ export function VenueMapEditor({
           canRedo={canRedo}
           onUndo={undo}
           onRedo={redo}
+          onCopy={() => { handleCopy(selectedIds); }}
+          canCopy={selectedIds.size > 0}
+          onPaste={handlePaste}
+          canPaste={hasClipboard}
           paletteGroups={paletteGroups}
           activePlaceTypeId={activePlaceTypeId}
           onActivePlaceTypeChange={setActivePlaceTypeId}

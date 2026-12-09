@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import {
   IconCursor, IconGrid, IconHand, IconReset, IconZoomIn, IconZoomOut,
   IconUndo, IconRedo, IconPlace, IconErase, IconWall,
-  IconDownload, IconUpload, IconLayers, IconGridBlock,
+  IconDownload, IconUpload, IconLayers, IconGridBlock, IconCopy, IconPaste,
 } from '../../icons';
 import { PLACE_GAP_MAX, PLACE_GRID_MAX } from '../utils/placement';
 import type { PlaceGrid } from '../utils/placement';
@@ -83,6 +83,12 @@ interface ToolbarProps {
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
+  /** Copiar la selección (se ofrece si hay elementos seleccionados). */
+  onCopy?: () => void;
+  canCopy?: boolean;
+  /** Pegar lo copiado en la planta activa. */
+  onPaste?: () => void;
+  canPaste?: boolean;
   onRedo: () => void;
   /** All element groups: base config group + any imported library groups. */
   paletteGroups: PaletteGroup[];
@@ -246,6 +252,10 @@ export function Toolbar({
   canRedo,
   onUndo,
   onRedo,
+  onCopy,
+  canCopy = false,
+  onPaste,
+  canPaste = false,
   paletteGroups,
   activePlaceTypeId,
   onActivePlaceTypeChange,
@@ -308,6 +318,16 @@ export function Toolbar({
         <ToolButton large={coarse} title="Rehacer (Ctrl+Y)" disabled={!canRedo} onClick={onRedo}>
           <IconRedo className="w-4 h-4" />
         </ToolButton>
+        {onCopy && onPaste && !tight && (
+          <>
+            <ToolButton large={coarse} title="Copiar selección (Ctrl+C)" disabled={!canCopy} onClick={onCopy}>
+              <IconCopy className="w-4 h-4" />
+            </ToolButton>
+            <ToolButton large={coarse} title="Pegar (Ctrl+V)" disabled={!canPaste} onClick={onPaste}>
+              <IconPaste className="w-4 h-4" />
+            </ToolButton>
+          </>
+        )}
 
         <Sep hidden={tight} />
 

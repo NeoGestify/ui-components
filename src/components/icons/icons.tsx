@@ -694,6 +694,28 @@ export function IconLayers({ className }: Props) {
     );
 }
 
+/** Copiar: dos hojas superpuestas. */
+export function IconCopy({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="12" height="12" rx="2" strokeWidth={2} />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+        </svg>
+    );
+}
+
+/** Pegar: portapapeles con una hoja. */
+export function IconPaste({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h4" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 4h2a2 2 0 0 1 2 2v3" />
+            <rect x="9" y="2.5" width="6" height="3.5" rx="1" strokeWidth={2} />
+            <rect x="13" y="11" width="8" height="10" rx="1.5" strokeWidth={2} />
+        </svg>
+    );
+}
+
 /** Bloque de filas × columnas (colocar varios elementos de un clic). */
 export function IconGridBlock({ className }: Props) {
     return (

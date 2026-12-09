@@ -3014,11 +3014,12 @@ const handleClick = (el: MapElement) => {
 | `V` | Select | Move, resize and rotate elements. Drag the floor's **border** to move it. |
 | `H` | Pan | Pan the canvas with the left button (or one finger). |
 | `W` | Wall | A click sets the start; the next click ends the segment and chains the next one from that same node. Right-click or `Esc` cancels. |
-| `P` | Place | A click on the floor places the element selected in the palette. |
+| `P` | Place | A click on the floor places the element selected in the palette. Set **rows × columns** and spacing in the palette bar to place a whole block in one click. |
 | `E` | Erase | Clicking an element or wall deletes it. |
 | `Esc` | — | Back to Select and clears the selection. |
 | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | — | Undo / Redo. |
 | `Ctrl+D` | — | Duplicate the selection. |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | — | Copy / cut / paste the selection, on the same floor or another one. |
 | `Ctrl+A` | — | Select all elements on the floor. |
 | `Del / Backspace` | — | Delete the selection (elements or wall). |
 | `↑ ↓ ← →` | — | Nudge the selection by 1 px (with `Shift`, one grid step). |
@@ -3094,6 +3095,19 @@ lasso or wall in progress, so a pinch can't be mistaken for a selection.
   selection). The floor's interior is free for the lasso; to **move the floor**
   drag its **border**.
 - **Click** a wall to select it and open its panel (material and thickness).
+- **Several selected**: dragging any of them moves the whole group (it stops as
+  one piece at the floor's edge). A dashed box replaces the per-element
+  handles: its top handle rotates the group around its center (`Shift`: 15°
+  steps) and its corners scale it uniformly from the opposite corner. Each
+  gesture is one undo step.
+- **Numbering**: with several selected, the panel's *Numerar* section labels
+  them in reading order (rows top to bottom, each left to right): by rows
+  (`A1, A2… B1…`) or sequential (`1, 2, 3…`, with an optional prefix such as
+  `Mesa `), from any starting number, with a preview.
+- **Copy / paste**: pasting on the same floor offsets the copy 20 px each time;
+  on another floor the first paste lands in the same position (handy to repeat
+  a layout across floors). After a cut, the first paste returns the elements to
+  where they were. Copy and paste also have toolbar buttons for touch screens.
 
 ### Floor management
 
