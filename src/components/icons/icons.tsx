@@ -804,6 +804,46 @@ export function IconDistributeY({ className }: Props) {
     );
 }
 
+/** Traer al frente. */
+export function IconBringFront({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="11" height="11" rx="2" />
+            <rect x="10" y="10" width="11" height="11" rx="2" fill="currentColor" />
+        </svg>
+    );
+}
+
+/** Traer adelante (una posición). */
+export function IconBringForward({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="11" height="11" rx="2" />
+            <rect x="10" y="10" width="11" height="11" rx="2" fill="currentColor" fillOpacity={0.35} />
+        </svg>
+    );
+}
+
+/** Enviar atrás (una posición). */
+export function IconSendBackward({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="11" height="11" rx="2" fill="currentColor" fillOpacity={0.35} />
+            <rect x="10" y="10" width="11" height="11" rx="2" />
+        </svg>
+    );
+}
+
+/** Enviar al fondo. */
+export function IconSendBack({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="11" height="11" rx="2" fill="currentColor" />
+            <rect x="10" y="10" width="11" height="11" rx="2" fill="none" />
+        </svg>
+    );
+}
+
 /** Bloque de filas × columnas (colocar varios elementos de un clic). */
 export function IconGridBlock({ className }: Props) {
     return (

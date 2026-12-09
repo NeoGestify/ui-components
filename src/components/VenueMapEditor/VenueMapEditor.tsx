@@ -35,6 +35,8 @@ import { DEFAULT_PLACE_GRID, gridBlock, normalizePlaceGrid } from './utils/place
 import type { PlaceGrid } from './utils/placement';
 import { copyToClipboard, pasteFromClipboard } from './utils/clipboard';
 import type { ElementClipboard } from './utils/clipboard';
+import { reorderElements } from './utils/zOrder';
+import type { ZOrderOp } from './utils/zOrder';
 import { cn } from '../../internal/cn';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -869,6 +871,17 @@ export function VenueMapEditor({
     [pushFloor],
   );
 
+  const handleReorder = useCallback(
+    (ids: Iterable<string>, op: ZOrderOp) => {
+      const idSet = new Set(ids);
+      pushFloor(floor => {
+        const elements = reorderElements(floor.elements, idSet, op);
+        return elements === floor.elements ? floor : { ...floor, elements: [...elements] };
+      });
+    },
+    [pushFloor],
+  );
+
   const handleChangeLabels = useCallback(
     (labels: Map<string, string>) => {
       if (labels.size === 0) return;
@@ -1029,6 +1042,15 @@ export function VenueMapEditor({
         handlePaste();
         return;
       }
+      // Orden de capas: Ctrl+] / Ctrl+[ una posición; con Mayús, al extremo.
+      // Con Mayús algunas distribuciones dan «}» / «{», por eso se mira `code`.
+      if (ctrl && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+        e.preventDefault();
+        if (selectedIds.size === 0) return;
+        const up = e.code === 'BracketRight';
+        handleReorder(selectedIds, up ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'));
+        return;
+      }
       if (ctrl && (e.key === 'a' || e.key === 'A')) {
         e.preventDefault();
         const floor = findFloor(mapRef.current, activeFloorId);
@@ -1070,7 +1092,7 @@ export function VenueMapEditor({
     node.addEventListener('keydown', onKey);
     return () => node.removeEventListener('keydown', onKey);
   }, [undo, redo, selectedIds, selectedWallId, activeFloorId, gridSize, effectiveReadOnly,
-      handleDuplicateElements, handleDeleteElements, handleCopy, handlePaste, handleDeleteWall, handleSelectSet,
+      handleDuplicateElements, handleDeleteElements, handleCopy, handlePaste, handleReorder, handleDeleteWall, handleSelectSet,
       nudgeSelection, clearSelection]);
 
   // ── Container style ──────────────────────────────────────────────────────
@@ -1296,6 +1318,7 @@ export function VenueMapEditor({
             onDuplicate={handleDuplicateElements}
             onChangeLabels={handleChangeLabels}
             onMoveElements={handleMoveElements}
+            onReorder={handleReorder}
             compact={compact}
             short={short}
             onClose={() => { clearSelection(); setSelectedWallId(null); }}

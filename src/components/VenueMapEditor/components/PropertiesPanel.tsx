@@ -10,7 +10,9 @@ import type { AlignMode, DistributeAxis, Positions } from '../utils/align';
 import {
   IconAlignLeft, IconAlignCenterX, IconAlignRight, IconAlignTop, IconAlignMiddle, IconAlignBottom,
   IconDistributeX, IconDistributeY,
+  IconBringFront, IconBringForward, IconSendBackward, IconSendBack,
 } from '../../icons';
+import type { ZOrderOp } from '../utils/zOrder';
 import type { NumberingScheme } from '../utils/numbering';
 import { bg, bgHover, border, focusVisibleRing, ringAccent, text, textHover } from '../../../theme/tokens';
 import { motion } from '../../../theme/motion';
@@ -31,6 +33,8 @@ interface PropertiesPanelProps {
   onChangeLabels?: (labels: Map<string, string>) => void;
   /** Mueve varios elementos a la vez (alinear, distribuir): un paso de deshacer. */
   onMoveElements?: (positions: Positions) => void;
+  /** Cambia el orden de capas de los elementos (el último se pinta encima). */
+  onReorder?: (ids: string[], op: ZOrderOp) => void;
   /** Contenedor estrecho: el panel pasa de columna lateral a hoja inferior. */
   compact?: boolean;
   /** Contenedor bajo: se limita más la altura de la hoja. */
@@ -222,6 +226,31 @@ function AlignSection({ elements, onMove }: {
   );
 }
 
+// ─── Orden de capas ───────────────────────────────────────────────────────────
+
+const ORDER_BUTTONS: { op: ZOrderOp; title: string; Icon: typeof IconBringFront }[] = [
+  { op: 'front', title: 'Traer al frente (Ctrl+Mayús+])', Icon: IconBringFront },
+  { op: 'forward', title: 'Traer adelante (Ctrl+])', Icon: IconBringForward },
+  { op: 'backward', title: 'Enviar atrás (Ctrl+[)', Icon: IconSendBackward },
+  { op: 'back', title: 'Enviar al fondo (Ctrl+Mayús+[)', Icon: IconSendBack },
+];
+
+function OrderSection({ ids, onReorder }: { ids: string[]; onReorder: (ids: string[], op: ZOrderOp) => void }) {
+  return (
+    <section aria-label="Orden" className={`flex flex-col gap-2 px-3 py-3 border-t ${border.subtle}`}>
+      <span className={FIELD_LABEL_CLS}>Orden</span>
+      <div className="grid grid-cols-4 gap-1">
+        {ORDER_BUTTONS.map(({ op, title, Icon }) => (
+          <button key={op} type="button" title={title} aria-label={title.replace(/ \(.*\)$/, '')}
+                  onClick={() => onReorder(ids, op)} className={ICON_BTN_CLS}>
+            <Icon className="w-4 h-4" />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 // ─── Numeración automática ────────────────────────────────────────────────────
 
 const SCHEME_LABELS: Record<NumberingScheme, string> = {
@@ -364,6 +393,7 @@ export function PropertiesPanel({
   onDuplicate,
   onChangeLabels,
   onMoveElements,
+  onReorder,
   compact = false,
   short = false,
   onClose,
@@ -411,6 +441,7 @@ export function PropertiesPanel({
           <span className={`text-xs ${text.faint}`}>elementos seleccionados</span>
         </div>
         {onMoveElements && <AlignSection elements={elements} onMove={onMoveElements} />}
+        {onReorder && <OrderSection ids={ids} onReorder={onReorder} />}
         {onChangeLabels && <NumberingSection elements={elements} onApply={onChangeLabels} />}
         <div className={`mt-auto px-3 py-3 flex flex-col gap-2 border-t ${border.subtle}`}>
           <button type="button" onClick={() => onDuplicate(ids)} className={BTN_CLS}>
@@ -548,6 +579,8 @@ export function PropertiesPanel({
           </div>
         )}
       </div>
+
+      {onReorder && <OrderSection ids={[el.id]} onReorder={onReorder} />}
 
       {/* Actions */}
       <div className={`px-3 pb-3 flex flex-col gap-2 border-t ${border.subtle} pt-3`}>

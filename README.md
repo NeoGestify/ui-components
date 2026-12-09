@@ -3021,6 +3021,7 @@ const handleClick = (el: MapElement) => {
 | `Ctrl+D` | — | Duplicate the selection. |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | — | Copy / cut / paste the selection, on the same floor or another one. |
 | `Ctrl+A` | — | Select all elements on the floor. |
+| `Ctrl+]` / `Ctrl+[` | — | Bring the selection forward / send it backward one layer (with `Shift`: to the front / back). Also in the panel's *Orden* section. |
 | `Del / Backspace` | — | Delete the selection (elements or wall). |
 | `↑ ↓ ← →` | — | Nudge the selection by 1 px (with `Shift`, one grid step). |
 | `+ / -` | — | Zoom in / out, centered on the view. |

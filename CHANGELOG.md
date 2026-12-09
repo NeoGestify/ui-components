@@ -67,6 +67,15 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: orden de capas
+
+Traer al frente, adelante, atrás y al fondo, para uno o varios elementos, desde
+la sección «Orden» del panel o con `Ctrl+]` / `Ctrl+[` (con Mayús, hasta el
+extremo). Se conserva el orden relativo entre los elementos movidos, un bloque
+contiguo se mueve entero y una orden que no cambia nada no deja un paso vacío
+en el historial. Iconos nuevos: `IconBringFront`, `IconBringForward`,
+`IconSendBackward`, `IconSendBack`.
+
 ### `VenueMapEditor`: alinear y distribuir
 
 Con varios seleccionados, el panel tiene una sección «Alinear»: bordes
