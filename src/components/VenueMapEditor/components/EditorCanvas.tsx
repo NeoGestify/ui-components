@@ -16,6 +16,8 @@ import { SelectionOverlay } from './SelectionOverlay';
 import type { ElementGeom } from '../utils/groupTransform';
 import type { BlockCell } from '../utils/placement';
 import type { Guide } from '../utils/guides';
+import { constrainAngle, formatLength, segmentAngle } from '../utils/measure';
+import type { MeasureUnit } from '../utils/measure';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -128,6 +130,8 @@ interface EditorCanvasProps {
   placePreview?: BlockCell[] | null;
   /** Guías inteligentes del arrastre en curso. */
   guides?: readonly Guide[];
+  /** Unidad de las longitudes mostradas al trazar paredes. */
+  measureUnit?: MeasureUnit;
   /** Devuelve el id del nodo final, para poder encadenar la siguiente pared. */
   onAddWall?: (x1: number, y1: number, x2: number, y2: number,
                snapStartId: string | null, snapEndId: string | null) => string | undefined;
@@ -178,6 +182,7 @@ function EditorCanvasImpl({
   onPlaceElement,
   placePreview,
   guides,
+  measureUnit,
   onAddWall,
   onDeleteWall,
   onViewerElementClick,
@@ -467,10 +472,13 @@ function EditorCanvasImpl({
       } else {
         // Second click: complete the wall
         // Snapped node is always a valid existing point; free point is clamped to floor
-        const snapNode = findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
+        // Mayús: ángulo fijo a múltiplos de 45° (sin enganchar a nodos, que
+        // romperían el ángulo).
+        const snapNode = e.shiftKey ? null : findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
+        const target = e.shiftKey ? constrainAngle(wallDraw.startX, wallDraw.startY, cx, cy) : { x: cx, y: cy };
         const end = snapNode
           ? { x: snapNode.x, y: snapNode.y }
-          : clampToArea(cx, cy);
+          : clampToArea(target.x, target.y);
 
         // Ignore zero-length walls
         const dist = Math.hypot(end.x - wallDraw.startX, end.y - wallDraw.startY);
@@ -540,9 +548,10 @@ function EditorCanvasImpl({
     }
 
     if (tool === 'WALL' && wallDraw) {
-      const snapNode = findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
+      const snapNode = e.shiftKey ? null : findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
+      const p = e.shiftKey ? constrainAngle(wallDraw.startX, wallDraw.startY, cx, cy) : { x: cx, y: cy };
       setWallDraw(prev => prev
-        ? { ...prev, previewX: cx, previewY: cy, snapEndNode: snapNode }
+        ? { ...prev, previewX: p.x, previewY: p.y, snapEndNode: snapNode }
         : null,
       );
       return;
@@ -637,6 +646,18 @@ function EditorCanvasImpl({
       ? wallSegmentPath(wallDraw.startX, wallDraw.startY, ex, ey, DEFAULT_THICKNESS, null, null)
       : null;
   })();
+
+  // Cota de la pared en trazado: longitud y ángulo, junto a su punto medio.
+  const previewMeasure = wallDraw && previewPath ? (() => {
+    const ex = wallDraw.snapEndNode?.x ?? wallDraw.previewX;
+    const ey = wallDraw.snapEndNode?.y ?? wallDraw.previewY;
+    const len = Math.hypot(ex - wallDraw.startX, ey - wallDraw.startY);
+    const text = `${formatLength(len, measureUnit)} · ${segmentAngle(wallDraw.startX, wallDraw.startY, ex, ey)}°`;
+    // Desplazada en perpendicular para no tapar la pared.
+    const nx = -(ey - wallDraw.startY) / len, ny = (ex - wallDraw.startX) / len;
+    const off = 18 / zoom;
+    return { x: (wallDraw.startX + ex) / 2 + nx * off, y: (wallDraw.startY + ey) / 2 + ny * off, text };
+  })() : null;
 
   return (
     <>
@@ -809,6 +830,22 @@ function EditorCanvasImpl({
                 strokeDasharray={`${5 / zoom},${3 / zoom}`}
                 style={{ pointerEvents: 'none' }}
               />
+            )}
+            {previewMeasure && (
+              <g data-vme-wall-measure="" style={{ pointerEvents: 'none' }}
+                 transform={`translate(${previewMeasure.x}, ${previewMeasure.y}) scale(${1 / zoom})`}>
+                <rect
+                  x={-(previewMeasure.text.length * 3.4 + 6)} y={-9}
+                  width={previewMeasure.text.length * 6.8 + 12} height={18} rx={4}
+                  fill={palette.handleFill} stroke={palette.accent} strokeWidth={1}
+                />
+                <text
+                  textAnchor="middle" dominantBaseline="central"
+                  fill={palette.accent} style={{ fontSize: 11, fontWeight: 600, userSelect: 'none' }}
+                >
+                  {previewMeasure.text}
+                </text>
+              </g>
             )}
             {/* Start node anchor */}
             <circle

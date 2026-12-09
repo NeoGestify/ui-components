@@ -1,6 +1,7 @@
 // El ciclo types <-> theme es solo de tipos: TypeScript lo resuelve y no
 // queda nada de él en el bundle.
 import type { VenuePaletteOverride } from './theme';
+import type { MeasureUnit } from './utils/measure';
 
 // ─── Domain primitives ───────────────────────────────────────────────────────
 
@@ -323,6 +324,12 @@ export interface VenueMapEditorProps {
    * Mantener `Alt` pulsado durante el arrastre las desactiva en el momento.
    */
   smartGuides?: boolean;
+  /**
+   * Unidad para mostrar longitudes (al trazar paredes y en el panel de pared).
+   * Por ejemplo `{ unitsPer: 50, suffix: 'm' }`: 50 unidades del lienzo = 1 m.
+   * Sin ella, las longitudes se muestran en unidades del lienzo.
+   */
+  measureUnit?: MeasureUnit;
 }
 
 export type VenueMapViewerProps = VenueMapEditorProps;

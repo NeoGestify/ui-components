@@ -13,6 +13,8 @@ import {
   IconBringFront, IconBringForward, IconSendBackward, IconSendBack, IconLock, IconUnlock,
 } from '../../icons';
 import type { ZOrderOp } from '../utils/zOrder';
+import { formatLength } from '../utils/measure';
+import type { MeasureUnit } from '../utils/measure';
 import type { NumberingScheme } from '../utils/numbering';
 import { bg, bgHover, border, focusVisibleRing, ringAccent, text, textHover } from '../../../theme/tokens';
 import { motion } from '../../../theme/motion';
@@ -24,6 +26,9 @@ interface PropertiesPanelProps {
   wall?: Wall | null;
   onChangeWall?: (id: string, patch: Partial<Pick<Wall, 'thickness' | 'material'>>) => void;
   onDeleteWall?: (id: string) => void;
+  /** Longitud de la pared seleccionada (unidades del lienzo). */
+  wallLength?: number;
+  measureUnit?: MeasureUnit;
   onChangeLabel: (id: string, label: string) => void;
   onChangeGeometry: (id: string, x: number, y: number, w: number, h: number, r: number) => void;
   onChangeClickable: (id: string, clickable: boolean) => void;
@@ -357,6 +362,8 @@ const MATERIAL_LABELS: Record<WallMaterial, string> = {
 
 function WallPanel({
   wall,
+  length,
+  measureUnit,
   onChangeWall,
   onDeleteWall,
   compact = false,
@@ -364,6 +371,8 @@ function WallPanel({
   onClose,
 }: {
   wall: Wall;
+  length?: number;
+  measureUnit?: MeasureUnit;
   onChangeWall?: PropertiesPanelProps['onChangeWall'];
   onDeleteWall?: PropertiesPanelProps['onDeleteWall'];
   compact?: boolean;
@@ -374,6 +383,14 @@ function WallPanel({
     <div className={panelCls(compact, short)}>
       <PanelHeader title="Pared" compact={compact} onClose={onClose} />
       <div className="flex-1 flex flex-col gap-4 p-3">
+        {length !== undefined && (
+          <div className="flex flex-col gap-0.5">
+            <span className={FIELD_LABEL_CLS}>Longitud</span>
+            <span data-vme-wall-length="" className={`text-xs ${text.muted} tabular-nums`}>
+              {formatLength(length, measureUnit)}
+            </span>
+          </div>
+        )}
         <label className="flex flex-col gap-0.5">
           <span className={FIELD_LABEL_CLS}>Material</span>
           <select
@@ -414,6 +431,8 @@ export function PropertiesPanel({
   wall,
   onChangeWall,
   onDeleteWall,
+  wallLength,
+  measureUnit,
   onChangeLabel,
   onChangeGeometry,
   onChangeClickable,
@@ -454,7 +473,8 @@ export function PropertiesPanel({
 
   if (count === 0) {
     return wall
-      ? <WallPanel wall={wall} onChangeWall={onChangeWall} onDeleteWall={onDeleteWall}
+      ? <WallPanel wall={wall} length={wallLength} measureUnit={measureUnit}
+                   onChangeWall={onChangeWall} onDeleteWall={onDeleteWall}
                    compact={compact} short={short} onClose={onClose} />
       : null;
   }

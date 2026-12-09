@@ -3013,7 +3013,7 @@ const handleClick = (el: MapElement) => {
 |-------|-------------|---------|
 | `V` | Select | Move, resize and rotate elements. Drag the floor's **border** to move it. |
 | `H` | Pan | Pan the canvas with the left button (or one finger). |
-| `W` | Wall | A click sets the start; the next click ends the segment and chains the next one from that same node. Right-click or `Esc` cancels. |
+| `W` | Wall | A click sets the start; the next click ends the segment and chains the next one from that same node. Hold `Shift` to lock the angle to 0°/45°/90°. A label shows the length and angle while drawing (in `measureUnit` if set). Right-click or `Esc` cancels. |
 | `P` | Place | A click on the floor places the element selected in the palette. Set **rows × columns** and spacing in the palette bar to place a whole block in one click. |
 | `E` | Erase | Clicking an element or wall deletes it. |
 | `Esc` | — | Back to Select and clears the selection. |

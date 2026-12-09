@@ -52,3 +52,4 @@ export {
   rectsOverlap,
 } from './utils/collision';
 export type { ContainmentMode, Rect, Point } from './utils/collision';
+export type { MeasureUnit } from './utils/measure';

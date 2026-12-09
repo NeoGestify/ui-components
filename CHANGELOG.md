@@ -67,6 +67,15 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: paredes con ángulo fijo y cotas
+
+Al trazar una pared, `Mayús` fija el ángulo a múltiplos de 45° (horizontal,
+vertical y diagonales) y una cota junto al tramo muestra su longitud y su
+ángulo. El panel de una pared seleccionada muestra su longitud. Nueva prop
+`measureUnit` (p. ej. `{ unitsPer: 50, suffix: 'm' }`) para mostrar las
+longitudes en metros u otra unidad; sin ella se muestran en unidades del
+lienzo. Se exporta el tipo `MeasureUnit`.
+
 ### `VenueMapEditor`: guías inteligentes
 
 Al arrastrar un elemento o un grupo, sus bordes y su centro se enganchan a los

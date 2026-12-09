@@ -264,6 +264,7 @@ export function VenueMapEditor({
   className,
   containment = 'full',
   smartGuides = true,
+  measureUnit,
 }: VenueMapEditorProps) {
   const theme = useVenueTheme(themeSetting);
   const palette = useMemo(() => resolvePalette(theme, paletteOverride), [theme, paletteOverride]);
@@ -1233,6 +1234,12 @@ export function VenueMapEditor({
     [tool, placeTypeDef, placeGrid],
   );
   const selectedWall = activeFloor?.walls.find(w => w.id === selectedWallId) ?? null;
+  const selectedWallLength = (() => {
+    if (!selectedWall || !activeFloor) return undefined;
+    const a = activeFloor.wallNodes.find(n => n.id === selectedWall.nodeAId);
+    const b = activeFloor.wallNodes.find(n => n.id === selectedWall.nodeBId);
+    return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : undefined;
+  })();
 
   // Todo lo que altera el tamaño del lienzo. Al cambiar, el lienzo se
   // re-encuadra (salvo que el usuario ya haya movido la vista a mano).
@@ -1369,6 +1376,7 @@ export function VenueMapEditor({
               onPlaceElement={handlePlaceElement}
               placePreview={placePreview}
               guides={guides}
+              measureUnit={measureUnit}
               onAddWall={handleAddWall}
               onDeleteWall={handleDeleteWall}
               onViewerElementClick={effectiveReadOnly && hasViewerHandlers ? handleViewerElementClick : undefined}
@@ -1419,6 +1427,8 @@ export function VenueMapEditor({
             elements={selectedElements}
             typeDefs={elementTypeDefs}
             wall={selectedWall}
+            wallLength={selectedWallLength}
+            measureUnit={measureUnit}
             onChangeWall={handleChangeWall}
             onDeleteWall={handleDeleteWall}
             onChangeLabel={handleChangeLabel}
