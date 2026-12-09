@@ -29,8 +29,8 @@ import { MapNameField } from './components/MapNameField';
 import { StatusLegend } from './components/StatusLegend';
 import { ElementSearch } from './components/ElementSearch';
 import { floorOfElement } from './utils/search';
-import { exportBounds, pngScale, svgToPng } from './utils/exportImage';
-import type { ExportImageOptions } from './utils/exportImage';
+import { downloadBlob, exportBounds, exportFileName, pngScale, svgToPng } from './utils/exportImage';
+import type { ExportImageOptions, ImageFormat } from './utils/exportImage';
 import { renderFloorSvg } from './components/ExportFloor';
 import { buildStatusMap, legendEntries } from './utils/status';
 import { bg, border } from '../../theme/tokens';
@@ -650,12 +650,7 @@ function VenueMapEditorImpl({
   const handleExportMap = useCallback(() => {
     const current = mapRef.current;
     const blob = new Blob([JSON.stringify(current, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${current.name || 'mapa'}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, exportFileName(current.name, undefined, 'json'));
   }, []);
 
   const handleImportMap = useCallback(
@@ -1147,6 +1142,11 @@ function VenueMapEditorImpl({
     return { svg, width: bounds.width * scale, height: bounds.height * scale };
   }, [activeFloorId, elementTypeDefs, palette, statusMap]);
 
+  const exportFloorPng = useCallback((o?: ExportImageOptions) => {
+    const { svg, width, height } = exportFloorSvg(o, true);
+    return svgToPng(svg, width, height);
+  }, [exportFloorSvg]);
+
   useImperativeHandle(ref, () => ({
     fitView: () => resetViewRef.current(),
     zoomTo: id => focusElement(id),
@@ -1161,11 +1161,23 @@ function VenueMapEditorImpl({
     undo,
     redo,
     exportSvg: o => exportFloorSvg(o).svg,
-    exportPng: async o => {
-      const { svg, width, height } = exportFloorSvg(o, true);
-      return svgToPng(svg, width, height);
-    },
-  }), [activeFloorId, focusElement, undo, redo, exportFloorSvg]);
+    exportPng: o => exportFloorPng(o),
+  }), [activeFloorId, focusElement, undo, redo, exportFloorSvg, exportFloorPng]);
+
+  // Botones de la barra: descarga la planta activa.
+  const handleExportImage = useCallback(async (format: ImageFormat) => {
+    const map = mapRef.current;
+    const floor = findFloor(map, activeFloorId);
+    const name = exportFileName(map.name, map.floors.length > 1 ? floor?.name : undefined, format);
+    try {
+      const blob = format === 'svg'
+        ? new Blob([exportFloorSvg().svg], { type: 'image/svg+xml' })
+        : await exportFloorPng();
+      downloadBlob(blob, name);
+    } catch (err) {
+      setNotice({ kind: 'error', text: `No se pudo exportar la imagen: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  }, [activeFloorId, exportFloorSvg, exportFloorPng]);
 
   // ── Selected elements ────────────────────────────────────────────────────
   const selectedElements = activeFloor
@@ -1426,6 +1438,7 @@ function VenueMapEditorImpl({
           areaShape={activeAreaShape}
           onToggleAreaShape={handleToggleAreaShape}
           onExportMap={handleExportMap}
+          onExportImage={handleExportImage}
           onImportMap={() => importInputRef.current?.click()}
           onLoadLibrary={() => libraryInputRef.current?.click()}
           onRemoveLibraryGroup={handleRemoveLibraryGroup}

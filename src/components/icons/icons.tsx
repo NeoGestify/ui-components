@@ -874,6 +874,29 @@ export function IconUnlock({ className }: Props) {
     );
 }
 
+/** Imagen (exportar el plano como PNG). */
+export function IconImage({ className }: Props) {
+    return (
+        <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+            <circle cx="5.5" cy="6" r="1.2" fill="currentColor" stroke="none" />
+            <path d="M2 12l4-4 3 3 2-2 3.5 3.5" />
+        </svg>
+    );
+}
+
+/** Vector: curva con sus nodos (exportar el plano como SVG). */
+export function IconVector({ className }: Props) {
+    return (
+        <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
+            <path d="M3 12.5C3 7 7 3.5 13 3.5" />
+            <rect x="1.5" y="11" width="3" height="3" rx=".5" fill="currentColor" stroke="none" />
+            <rect x="11.5" y="2" width="3" height="3" rx=".5" fill="currentColor" stroke="none" />
+            <path d="M3 12.5V7.5M13 3.5H8" strokeDasharray="1.5 1.5" />
+        </svg>
+    );
+}
+
 /** Bloque de filas × columnas (colocar varios elementos de un clic). */
 export function IconGridBlock({ className }: Props) {
     return (

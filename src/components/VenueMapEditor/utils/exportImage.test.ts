@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { Floor } from '../types';
-import { MAX_PNG_SIDE, exportBounds, pngScale } from './exportImage';
+import { MAX_PNG_SIDE, exportBounds, exportFileName, pngScale } from './exportImage';
 
 const floor = (extra: Partial<Floor> = {}): Floor => ({
   id: 'f', name: 'F', order: 0,
@@ -46,5 +46,20 @@ describe('pngScale', () => {
 
   it('una escala no válida cae a 2', () => {
     expect(pngScale({ x: 0, y: 0, width: 100, height: 100 }, -1)).toBe(2);
+  });
+});
+
+describe('exportFileName', () => {
+  it('mapa y planta', () => {
+    expect(exportFileName('Salón', 'Planta 1', 'png')).toBe('Salón - Planta 1.png');
+  });
+
+  it('sin planta (mapa de una sola planta)', () => {
+    expect(exportFileName('Salón', undefined, 'svg')).toBe('Salón.svg');
+  });
+
+  it('quita caracteres no válidos y usa «mapa» si no hay nombre', () => {
+    expect(exportFileName('  A/B: "c"  ', 'x|y', 'png')).toBe('A B c - x y.png');
+    expect(exportFileName('', undefined, 'json')).toBe('mapa.json');
   });
 });

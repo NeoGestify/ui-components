@@ -2589,6 +2589,11 @@ const png = await map.current?.exportPng({ scale: 2, background: false });
 | `exportSvg(options?)` | The floor as a standalone SVG string, without any editing UI |
 | `exportPng(options?)` | The floor as a PNG `Blob` (default 2 px per unit, at most 8192 px per side) |
 
+The editor toolbar also has **Export as PNG** and **Export as SVG** buttons
+(next to the JSON import/export) that download the active floor as
+`<map name> - <floor name>.png|svg` (the floor name only when the map has
+more than one floor).
+
 Export options (`ExportImageOptions`): `floorId` (default: active floor),
 `scale` (PNG pixels per unit, default `2`), `background` (default `true`;
 `false` = transparent) and `padding` (default `20`). Images of `image` elements

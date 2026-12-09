@@ -79,3 +79,28 @@ export async function svgToPng(svg: string, width: number, height: number): Prom
     URL.revokeObjectURL(url);
   }
 }
+
+/** Formatos de imagen que se pueden exportar desde la barra. */
+export type ImageFormat = 'png' | 'svg';
+
+/**
+ * Nombre de archivo para una exportación: «Mapa - Planta.ext», sin caracteres
+ * que los sistemas de archivos no admiten. Sin nombre de mapa: «mapa».
+ */
+export function exportFileName(mapName: string | undefined, floorName: string | undefined, ext: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = (s: string | undefined) => (s ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const base = [clean(mapName) || 'mapa', clean(floorName)].filter(Boolean).join(' - ');
+  return `${base.slice(0, 120)}.${ext}`;
+}
+
+/** Descarga un Blob como archivo. Solo en el navegador. */
+export function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  // Revocar en el acto cancela la descarga en algunos navegadores.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

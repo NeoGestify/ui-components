@@ -67,6 +67,16 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: exportar la planta a PNG/SVG desde la barra
+
+Dos botones nuevos en la barra, junto a exportar/importar JSON, descargan la
+planta activa como PNG (a 2 px por unidad) o SVG, con el mismo dibujo que la
+API por ref. El archivo se llama «Mapa - Planta.png|svg» (la planta solo si
+hay más de una), sin caracteres que el sistema de archivos no admite; un
+fallo se muestra como aviso. La exportación a JSON usa el mismo nombre
+saneado y ya no revoca el enlace antes de que empiece la descarga. Iconos
+nuevos: `IconImage`, `IconVector`.
+
 ### `VenueMapEditor`: API por ref (`VenueMapHandle`)
 
 `VenueMapEditor` y `VenueMapViewer` aceptan `ref` y exponen `fitView()`,

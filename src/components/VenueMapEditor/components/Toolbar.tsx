@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import {
   IconCursor, IconGrid, IconHand, IconReset, IconZoomIn, IconZoomOut,
   IconUndo, IconRedo, IconPlace, IconErase, IconWall,
-  IconDownload, IconUpload, IconLayers, IconGridBlock, IconCopy, IconPaste,
+  IconDownload, IconUpload, IconLayers, IconGridBlock, IconCopy, IconPaste, IconImage, IconVector,
 } from '../../icons';
 import { PLACE_GAP_MAX, PLACE_GRID_MAX } from '../utils/placement';
 import type { PlaceGrid } from '../utils/placement';
@@ -100,6 +100,8 @@ interface ToolbarProps {
   areaShape?: AreaShape;
   onToggleAreaShape?: () => void;
   onExportMap?: () => void;
+  /** Exporta la planta activa como imagen. */
+  onExportImage?: (format: 'png' | 'svg') => void;
   onImportMap?: () => void;
   onLoadLibrary?: () => void;
   onRemoveLibraryGroup?: (groupId: string) => void;
@@ -264,6 +266,7 @@ export function Toolbar({
   areaShape,
   onToggleAreaShape,
   onExportMap,
+  onExportImage,
   onImportMap,
   onLoadLibrary,
   onRemoveLibraryGroup,
@@ -367,6 +370,16 @@ export function Toolbar({
         <ToolButton large={coarse} title="Importar mapa JSON" onClick={() => onImportMap?.()}>
           <IconUpload className="w-4 h-4" />
         </ToolButton>
+        {onExportImage && (
+          <>
+            <ToolButton large={coarse} title="Exportar planta como imagen PNG" onClick={() => onExportImage('png')}>
+              <IconImage className="w-4 h-4" />
+            </ToolButton>
+            <ToolButton large={coarse} title="Exportar planta como SVG" onClick={() => onExportImage('svg')}>
+              <IconVector className="w-4 h-4" />
+            </ToolButton>
+          </>
+        )}
 
         {/* Element library import */}
         <ToolButton large={coarse} title="Cargar librería de elementos (.json)" onClick={() => onLoadLibrary?.()}>
