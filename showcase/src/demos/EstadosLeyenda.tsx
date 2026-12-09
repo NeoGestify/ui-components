@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { VenueMapViewer } from 'neogestify-ui-components';
 import type { DomainConfig, ElementStatus, VenuePaletteOverride } from 'neogestify-ui-components';
 import { mapaDePrueba } from './ContadorRenders';
@@ -30,9 +30,28 @@ export function EstadosLeyenda() {
     })),
     [mapa],
   );
+  const [foco, setFoco] = useState<string | null>(null);
   return (
+    <div className="flex flex-col gap-2">
+    <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+      Ir a asiento (<code>focusElementId</code>):
+      <select
+        aria-label="Ir a asiento"
+        className="border rounded px-2 py-1 text-sm dark:bg-gray-700 dark:border-gray-600"
+        value={foco ?? ''}
+        onChange={e => setFoco(e.target.value || null)}
+      >
+        <option value="">—</option>
+        {['silla-0-0', 'silla-3-7', 'silla-7-15'].map(id => {
+          const el = mapa.floors[0].elements.find(x => x.id === id)!;
+          return <option key={id} value={id}>{el.label}</option>;
+        })}
+      </select>
+    </label>
     <div className="rounded border dark:border-gray-700 overflow-hidden">
       <VenueMapViewer
+        focusElementId={foco}
+        searchable
         height="360px"
         initialMap={mapa}
         domainConfigs={[config]}
@@ -40,6 +59,7 @@ export function EstadosLeyenda() {
         palette={palette}
         statusLegend={{ labels: { vip: 'Zona VIP' } }}
       />
+    </div>
     </div>
   );
 }

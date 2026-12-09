@@ -2552,6 +2552,8 @@ function App() {
 | `elementStatus` | `ElementStatus[]` | — | Visual statuses per element (built-in or custom; colors from `palette.statusColors`) |
 | `statusLegend` | `boolean \| StatusLegendOptions` | — | Legend of the statuses on the active floor, with counts (`labels`, `position`, `counts`) |
 | `smartGuides` | `boolean` | `true` | Snap and guide lines while dragging |
+| `focusElementId` | `string \| null` | — | Goes to the element's floor, centers it and highlights it (in the editor it's also selected). Applied every time it changes |
+| `searchable` | `boolean` | editor: `true`, viewer: `false` | Element search (label or type, all floors) next to the floor tabs; also `Ctrl+F` |
 | `measureUnit` | `MeasureUnit` | — | Unit for wall lengths, e.g. `{ unitsPer: 50, suffix: 'm' }` |
 | `onElementClick` | `(el: MapElement) => void` | — | Generic click |
 | `onElementTypeClick` | `Record<string, (el: MapElement) => void>` | — | Click per type |
@@ -3033,6 +3035,7 @@ const handleClick = (el: MapElement) => {
 | `↑ ↓ ← →` | — | Nudge the selection by 1 px (with `Shift`, one grid step). |
 | `+ / -` | — | Zoom in / out, centered on the view. |
 | `Ctrl+0` | — | Fit the view to the plan. |
+| `Ctrl+F` | — | Search an element by label or type (all floors); `Enter` goes to it. |
 | Mouse wheel | — | Zoom centered on the cursor (respects trackpad sensitivity). |
 | Middle click + drag | — | Pan the canvas in any mode. |
 

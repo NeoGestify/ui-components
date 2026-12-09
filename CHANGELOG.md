@@ -67,6 +67,20 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: buscar y enfocar elementos
+
+Nueva prop `focusElementId`: al cambiar, el editor o el visor va a la planta del
+elemento, lo centra con algo de contexto y lo resalta con un anillo que late
+unos segundos (sin animación si se pide movimiento reducido); en el editor,
+además, lo selecciona. Si está en otra planta se va directo a él, sin pintar
+antes la planta entera.
+
+Buscador de elementos junto a las pestañas (lupa o `Ctrl+F`): busca por
+etiqueta o por tipo en todas las plantas, sin distinguir tildes ni
+mayúsculas, con orden natural (A2 antes que A10); flechas e `Intro` para ir
+al resultado. Activo por defecto en el editor; en el visor se activa con
+`searchable`.
+
 ### `VenueMapEditor`: colores de estado configurables y leyenda
 
 Los colores de `elementStatus` salen ahora de la paleta

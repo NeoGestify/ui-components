@@ -142,6 +142,11 @@ interface EditorCanvasProps {
   onRegisterResetView?: (fn: () => void) => void;
   onRegisterFitView?: (fn: () => void) => void;
   /**
+   * Petición de enfoque: centra y acerca el elemento `id` y lo resalta unos
+   * segundos. `seq` distingue dos peticiones seguidas al mismo elemento.
+   */
+  focusRequest?: { id: string; seq: number } | null;
+  /**
    * Cambia cuando cambia la disposición del editor (tamaño del contenedor,
    * modo compacto, panel abierto). Dispara el re-encuadre automático.
    */
@@ -190,6 +195,7 @@ function EditorCanvasImpl({
   onRegisterZoomBy,
   onRegisterResetView,
   onRegisterFitView,
+  focusRequest,
   layoutSignal,
 }: EditorCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -287,6 +293,10 @@ function EditorCanvasImpl({
   const floorRef = useRef(floor);
   floorRef.current = floor;
 
+  // Enfoque pedido ya al montar (al ir a un elemento de otra planta): se va
+  // directo a él, sin pintar antes la planta entera encuadrada.
+  const pendingFocus = useRef(focusRequest ?? null);
+
   // ¿El usuario ya movió la vista a mano? Mientras no lo haga, el encuadre se
   // mantiene automático al cambiar de tamaño el contenedor.
   const userAdjustedView = useRef(false);
@@ -347,7 +357,7 @@ function EditorCanvasImpl({
   //
   // Se respeta el encuadre manual: si el usuario ya movió la vista, no se toca.
   useEffect(() => {
-    if (userAdjustedView.current) return;
+    if (userAdjustedView.current || pendingFocus.current) return;
     const { w, h } = viewportSize();
     if (w === 0 || h === 0) return;
     const { w: lw, h: lh } = lastFitSize.current;
@@ -372,9 +382,55 @@ function EditorCanvasImpl({
     if (didFit.current) return;
     didFit.current = true;
     // Tras el primer layout, cuando el SVG ya tiene tamaño.
-    const raf = requestAnimationFrame(fitView);
+    const raf = requestAnimationFrame(() => { if (!pendingFocus.current) fitView(); });
     return () => cancelAnimationFrame(raf);
   }, [fitView]);
+
+  // ── Enfoque de un elemento ──────────────────────────────────────────────────
+  // Elemento resaltado tras un enfoque (anillo que late ~2 s).
+  const [highlight, setHighlight] = useState<{ id: string; seq: number } | null>(null);
+
+  /**
+   * Centra el elemento con algo de contexto alrededor (unas seis veces su
+   * tamaño, como mínimo 240 unidades): encuadrar solo el elemento acercaba
+   * tanto que no se sabía dónde estaba.
+   */
+  const focusElement = useCallback((id: string, seq: number) => {
+    const el = floorRef.current.elements.find(e => e.id === id);
+    const { w, h } = viewportSize();
+    if (!el || w === 0 || h === 0) return false;
+    const f = elementFootprint(el);
+    const ctx = Math.max(Math.max(f.width, f.height) * 6, 240);
+    const z = fitTo(
+      { x: f.x + f.width / 2 - ctx / 2, y: f.y + f.height / 2 - ctx / 2, width: ctx, height: ctx },
+      w, h, 24,
+    );
+    if (z !== undefined) setLabelZoom(z);
+    userAdjustedView.current = true;
+    setViewReady(true);
+    setHighlight({ id, seq });
+    return true;
+  }, [fitTo, viewportSize]);
+
+  // Después del encuadre inicial (que también va en un fotograma): al cambiar
+  // de planta el lienzo se monta de nuevo y primero se encuadra la planta.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const raf = requestAnimationFrame(() => {
+      const ok = focusElement(focusRequest.id, focusRequest.seq);
+      // Si no se pudo (elemento inexistente o lienzo sin tamaño), el
+      // encuadre inicial que se saltó se hace ahora.
+      if (!ok && pendingFocus.current) fitView();
+      pendingFocus.current = null;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [focusRequest, focusElement, fitView]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const t = setTimeout(() => setHighlight(null), 2400);
+    return () => clearTimeout(t);
+  }, [highlight]);
 
   // ── Prevent passive wheel ───────────────────────────────────────────────────
   useEffect(() => {
@@ -636,6 +692,7 @@ function EditorCanvasImpl({
     [groupMode, floor.elements, selectedIds],
   );
   const showGroupBox = selectedElements.length > 1;
+  const highlightEl = highlight ? floor.elements.find(e => e.id === highlight.id) : undefined;
 
   // Preview wall path (while drawing)
   const previewPath = wallDraw && (() => {
@@ -680,7 +737,10 @@ function EditorCanvasImpl({
       {/* Mientras dura un zoom, las etiquetas se retiran del árbol de
           maquetación (display: none): Chrome rehace el texto SVG entero con
           cada cambio de escala. Vuelven al detenerse el zoom. */}
-      <style>{`.${domUid}-zooming .vme-label{display:none}`}</style>
+      <style>{`.${domUid}-zooming .vme-label{display:none}`
+        + `@keyframes ${domUid}-pulse{0%{opacity:1;stroke-width:3px}100%{opacity:0;stroke-width:12px}}`
+        + `.${domUid}-pulse{animation:${domUid}-pulse .8s ease-out 3}`
+        + `@media (prefers-reduced-motion:reduce){.${domUid}-pulse{animation:none}}`}</style>
       <g
         className={zoom !== labelZoom ? `${domUid}-zooming` : undefined}
         transform={`translate(${panX}, ${panY}) scale(${zoom})`}
@@ -760,6 +820,23 @@ function EditorCanvasImpl({
           onDelete={onDeleteElement}
           onViewerClick={onViewerElementClick}
         />}
+
+        {/* Resaltado del elemento enfocado */}
+        {highlightEl && (
+          <g transform={`rotate(${highlightEl.rotation}, ${highlightEl.x + highlightEl.width / 2}, ${highlightEl.y + highlightEl.height / 2})`}
+             style={{ pointerEvents: 'none' }}>
+            <rect
+              data-vme-highlight={highlightEl.id}
+              key={highlight?.seq}
+              className={`${domUid}-pulse`}
+              x={highlightEl.x - 6 / zoom} y={highlightEl.y - 6 / zoom}
+              width={highlightEl.width + 12 / zoom} height={highlightEl.height + 12 / zoom}
+              rx={6 / zoom}
+              fill="none" stroke={palette.accent} strokeWidth={3}
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
+        )}
 
         {/* Guías inteligentes del arrastre */}
         {guides && guides.length > 0 && (

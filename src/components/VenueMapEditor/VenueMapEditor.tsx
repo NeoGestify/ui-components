@@ -25,6 +25,8 @@ import { PropertiesPanel } from './components/PropertiesPanel';
 import { FloorTabs } from './components/FloorTabs';
 import { MapNameField } from './components/MapNameField';
 import { StatusLegend } from './components/StatusLegend';
+import { ElementSearch } from './components/ElementSearch';
+import { floorOfElement } from './utils/search';
 import { buildStatusMap, legendEntries } from './utils/status';
 import { bg, border } from '../../theme/tokens';
 import { useHistory } from './hooks/useHistory';
@@ -262,6 +264,8 @@ export function VenueMapEditor({
   fixed = false,
   elementStatus,
   statusLegend,
+  focusElementId,
+  searchable: searchableProp,
   onElementClick,
   onElementTypeClick,
   theme: themeSetting = 'auto',
@@ -314,6 +318,10 @@ export function VenueMapEditor({
   const [tool, setTool] = useState<ToolMode>('SELECT');
   const [showGrid, setShowGrid] = useState(showGridProp);
   const [zoom, setZoom] = useState(1);
+  // Visor (solo lectura): los manejadores estables lo leen de aquí.
+  const isViewerRef = useRef(readOnly || fixed);
+  isViewerRef.current = readOnly || fixed;
+  const searchable = searchableProp ?? !(readOnly || fixed);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   // Guías inteligentes visibles durante un arrastre.
@@ -552,6 +560,27 @@ export function VenueMapEditor({
     });
     setActiveFloorId(id);
   }, [push]);
+
+  const typeLabel = useCallback((t: string) => elementTypeDefs.get(t)?.label ?? t, [elementTypeDefs]);
+
+  // ── Enfoque de un elemento (buscador, `focusElementId`) ─────────────────
+  const [focusRequest, setFocusRequest] = useState<{ id: string; seq: number } | null>(null);
+  const focusSeq = useRef(0);
+  const [searchSignal, setSearchSignal] = useState(0);
+
+  /** Va a la planta del elemento, lo centra y lo resalta; en el editor lo selecciona. */
+  const focusElement = useCallback((id: string) => {
+    const floorId = floorOfElement(mapRef.current, id);
+    if (!floorId) return false;
+    setActiveFloorId(floorId);
+    setFocusRequest({ id, seq: ++focusSeq.current });
+    if (!isViewerRef.current) { setSelectedWallId(null); select(id, false); }
+    return true;
+  }, [select]);
+
+  useEffect(() => {
+    if (focusElementId) focusElement(focusElementId);
+  }, [focusElementId, focusElement]);
 
   const handleRenameMap = useCallback(
     (name: string) => push(m => (m.name === name ? m : { ...m, name })),
@@ -1122,6 +1151,13 @@ export function VenueMapEditor({
 
       const ctrl = e.ctrlKey || e.metaKey;
 
+      // Ctrl+F: buscador de elementos (también en el visor si está activo).
+      if (ctrl && (e.key === 'f' || e.key === 'F') && searchable) {
+        e.preventDefault();
+        setSearchSignal(s => s + 1);
+        return;
+      }
+
       // En modo lectura/visor solo se permite navegar la vista.
       if (effectiveReadOnly) {
         if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomByRef.current(1.2); }
@@ -1218,7 +1254,7 @@ export function VenueMapEditor({
 
     node.addEventListener('keydown', onKey);
     return () => node.removeEventListener('keydown', onKey);
-  }, [undo, redo, selectedIds, selectedWallId, activeFloorId, gridSize, effectiveReadOnly,
+  }, [undo, redo, selectedIds, selectedWallId, activeFloorId, gridSize, effectiveReadOnly, searchable,
       handleDuplicateElements, handleDeleteElements, handleCopy, handlePaste, handleReorder, handleSetLocked, handleDeleteWall, handleSelectSet,
       nudgeSelection, clearSelection]);
 
@@ -1363,6 +1399,17 @@ export function VenueMapEditor({
           onDelete={handleDeleteFloor}
           onReorder={handleReorderFloor}
         />
+        {searchable && (
+          <div className="pr-2 shrink-0">
+            <ElementSearch
+              map={map}
+              typeLabel={typeLabel}
+              onPick={focusElement}
+              openSignal={searchSignal}
+              coarse={coarse}
+            />
+          </div>
+        )}
       </div>
 
       {/* Canvas + Properties panel */}
@@ -1411,6 +1458,7 @@ export function VenueMapEditor({
               onRegisterZoomBy={registerZoomBy}
               onRegisterResetView={registerResetView}
               layoutSignal={layoutSignal}
+              focusRequest={focusRequest?.id && activeFloor.elements.some(e => e.id === focusRequest.id) ? focusRequest : null}
             />
           )}
 

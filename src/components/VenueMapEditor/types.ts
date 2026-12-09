@@ -287,6 +287,18 @@ export interface VenueMapEditorProps {
    * defecto, o un objeto para cambiar etiquetas, posición o recuentos.
    */
   statusLegend?: boolean | StatusLegendOptions;
+  /**
+   * Enfoca un elemento: cambia a su planta, lo centra con algo de contexto y
+   * lo resalta unos segundos. En el editor, además, lo selecciona. Se aplica
+   * cada vez que cambia (p. ej. el asiento elegido en una lista externa).
+   */
+  focusElementId?: string | null;
+  /**
+   * Buscador de elementos (por etiqueta o tipo, en todas las plantas) junto a
+   * las pestañas; se abre también con Ctrl+F. Por defecto activo en el
+   * editor y desactivado en el visor.
+   */
+  searchable?: boolean;
   onElementClick?: (element: MapElement) => void;
   /**
    * Per-type click handlers active in viewer/fixed mode.
