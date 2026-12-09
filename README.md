@@ -3130,6 +3130,9 @@ lasso or wall in progress, so a pinch can't be mistaken for a selection.
 
 The tab bar (visible even in viewer mode) lets you:
 
+- **Map name** (edit mode only, left of the tabs) → click to rename the map;
+  `Enter` saves, `Esc` discards, and it's one undo step
+
 - **Click** → switch the active floor
 - **Double-click** the name → rename inline
 - **◀ ▶** → reorder the active floor

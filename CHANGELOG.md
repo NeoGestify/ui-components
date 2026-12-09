@@ -67,6 +67,13 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: nombre del mapa editable
+
+El nombre del mapa (`VenueMap.name`) se muestra a la izquierda de las
+pestañas de plantas, en modo edición, y se cambia con un clic: `Intro` guarda,
+`Esc` descarta, un nombre vacío no se guarda y el cambio es un paso de
+deshacer. El visor no lo muestra. Icono nuevo: `IconPencil`.
+
 ### `VenueMapEditor`: paredes con ángulo fijo y cotas
 
 Al trazar una pared, `Mayús` fija el ángulo a múltiplos de 45° (horizontal,

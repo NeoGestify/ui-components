@@ -844,6 +844,16 @@ export function IconSendBack({ className }: Props) {
     );
 }
 
+/** Lápiz (editar un texto). */
+export function IconPencil({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z" />
+            <path d="M14.5 5.5l3 3" />
+        </svg>
+    );
+}
+
 /** Candado cerrado (elemento bloqueado). */
 export function IconLock({ className }: Props) {
     return (

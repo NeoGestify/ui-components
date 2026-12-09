@@ -23,6 +23,8 @@ import type { PaletteGroup } from './components/Toolbar';
 import { EditorCanvas } from './components/EditorCanvas';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { FloorTabs } from './components/FloorTabs';
+import { MapNameField } from './components/MapNameField';
+import { bg, border } from '../../theme/tokens';
 import { useHistory } from './hooks/useHistory';
 import { useSelection } from './hooks/useSelection';
 import { genId } from './utils/idGen';
@@ -547,6 +549,11 @@ export function VenueMapEditor({
     });
     setActiveFloorId(id);
   }, [push]);
+
+  const handleRenameMap = useCallback(
+    (name: string) => push(m => (m.name === name ? m : { ...m, name })),
+    [push],
+  );
 
   const handleRenameFloor = useCallback(
     (id: string, name: string) => {
@@ -1327,16 +1334,26 @@ export function VenueMapEditor({
       )}
 
       {/* Floor tabs */}
-      <FloorTabs
-        floors={map.floors}
-        activeFloorId={activeFloorId}
-        readOnly={effectiveReadOnly}
-        onSelect={setActiveFloorId}
-        onAdd={handleAddFloor}
-        onRename={handleRenameFloor}
-        onDelete={handleDeleteFloor}
-        onReorder={handleReorderFloor}
-      />
+      {/* Nombre del mapa (solo al editar) + pestañas de plantas */}
+      <div className={`flex items-center border-b ${border.subtle} ${bg.surfaceMuted} shrink-0 min-w-0`}>
+        {!effectiveReadOnly && (
+          <>
+            <MapNameField name={map.name} onRename={handleRenameMap} coarse={coarse} />
+            <span aria-hidden className={`h-4 border-l ${border.base} mx-1 shrink-0`} />
+          </>
+        )}
+        <FloorTabs
+          className="flex-1 min-w-0 border-b-0"
+          floors={map.floors}
+          activeFloorId={activeFloorId}
+          readOnly={effectiveReadOnly}
+          onSelect={setActiveFloorId}
+          onAdd={handleAddFloor}
+          onRename={handleRenameFloor}
+          onDelete={handleDeleteFloor}
+          onReorder={handleReorderFloor}
+        />
+      </div>
 
       {/* Canvas + Properties panel */}
       {/* En compacto el panel baja: fila → columna. */}
