@@ -67,6 +67,16 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: bloquear elementos
+
+Nuevo campo opcional `MapElement.locked`. Un elemento bloqueado se selecciona
+con un clic (para desbloquearlo o editar sus campos), pero no se arrastra,
+gira, redimensiona, borra (ni con Supr ni con la goma) ni entra en el lazo o
+en `Ctrl+A`. En un grupo se queda quieto y al alinear sirve de referencia. Se
+bloquea con el botón del panel o `Ctrl+Mayús+L`, y muestra un candado al
+seleccionarlo. Cortar solo se lleva los no bloqueados. La importación lo
+conserva cuando es `true`. Iconos nuevos: `IconLock`, `IconUnlock`.
+
 ### `VenueMapEditor`: orden de capas
 
 Traer al frente, adelante, atrás y al fondo, para uno o varios elementos, desde

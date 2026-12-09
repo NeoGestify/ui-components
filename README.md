@@ -3021,6 +3021,7 @@ const handleClick = (el: MapElement) => {
 | `Ctrl+D` | — | Duplicate the selection. |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | — | Copy / cut / paste the selection, on the same floor or another one. |
 | `Ctrl+A` | — | Select all elements on the floor. |
+| `Ctrl+Shift+L` | — | Lock / unlock the selection. |
 | `Ctrl+]` / `Ctrl+[` | — | Bring the selection forward / send it backward one layer (with `Shift`: to the front / back). Also in the panel's *Orden* section. |
 | `Del / Backspace` | — | Delete the selection (elements or wall). |
 | `↑ ↓ ← →` | — | Nudge the selection by 1 px (with `Shift`, one grid step). |
@@ -3110,6 +3111,12 @@ lasso or wall in progress, so a pinch can't be mistaken for a selection.
   them in reading order (rows top to bottom, each left to right): by rows
   (`A1, A2… B1…`) or sequential (`1, 2, 3…`, with an optional prefix such as
   `Mesa `), from any starting number, with a preview.
+- **Lock**: the panel's *Bloquear* button (or `Ctrl+Shift+L`) locks elements.
+  A locked element can still be selected with a click (to unlock it or edit its
+  fields in the panel), but it can't be dragged, rotated, resized, erased or
+  deleted, and it's left out of the lasso and `Ctrl+A`. In a group it stays
+  put, and when aligning it acts as an anchor. Stored as `locked: true` on the
+  element; it has no effect in the viewer.
 - **Copy / paste**: pasting on the same floor offsets the copy 20 px each time;
   on another floor the first paste lands in the same position (handy to repeat
   a layout across floors). After a cut, the first paste returns the elements to

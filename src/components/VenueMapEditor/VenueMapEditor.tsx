@@ -668,16 +668,18 @@ export function VenueMapEditor({
       const sel = selectedIdsRef.current;
       if (sel.size > 1 && sel.has(id)) {
         const el = floor.elements.find(e => e.id === id);
-        if (!el) return floor;
-        const group = floor.elements.filter(e => sel.has(e.id));
+        if (!el || el.locked) return floor;
+        // Los bloqueados de la selección se quedan donde están.
+        const group = floor.elements.filter(e => sel.has(e.id) && !e.locked);
         const moved = containGroup(translateGroup(group, x - el.x, y - el.y), floor.area, containment);
         const byId = new Map(moved.map(g => [g.id, g]));
-        return mapElements(floor, sel, e => {
+        return mapElements(floor, new Set(byId.keys()), e => {
           const g = byId.get(e.id);
           return !g || (g.x === e.x && g.y === e.y) ? e : { ...e, x: g.x, y: g.y };
         });
       }
       return mapElements(floor, id, el => {
+        if (el.locked) return el;
         const c = containToFloor(x, y, el.width, el.height, el.rotation, floor.area, containment);
         return c.x === el.x && c.y === el.y ? el : { ...el, x: c.x, y: c.y };
       });
@@ -756,7 +758,8 @@ export function VenueMapEditor({
       const idSet = new Set(ids);
       clearSelection();
       pushFloor(floor => {
-        const elements = floor.elements.filter(el => !idSet.has(el.id));
+        // Los bloqueados no se borran: hay que desbloquearlos antes.
+        const elements = floor.elements.filter(el => !idSet.has(el.id) || el.locked);
         return elements.length === floor.elements.length ? floor : { ...floor, elements };
       });
     },
@@ -865,7 +868,8 @@ export function VenueMapEditor({
       if (positions.size === 0) return;
       pushFloor(floor => mapElements(floor, new Set(positions.keys()), el => {
         const p = positions.get(el.id)!;
-        return p.x === el.x && p.y === el.y ? el : { ...el, x: p.x, y: p.y };
+        // Un bloqueado sirve de referencia al alinear, pero no se mueve.
+        return el.locked || (p.x === el.x && p.y === el.y) ? el : { ...el, x: p.x, y: p.y };
       }));
     },
     [pushFloor],
@@ -878,6 +882,19 @@ export function VenueMapEditor({
         const elements = reorderElements(floor.elements, idSet, op);
         return elements === floor.elements ? floor : { ...floor, elements: [...elements] };
       });
+    },
+    [pushFloor],
+  );
+
+  /** Bloquea o desbloquea elementos (un paso de deshacer). */
+  const handleSetLocked = useCallback(
+    (ids: Iterable<string>, locked: boolean) => {
+      pushFloor(floor => mapElements(floor, new Set(ids), el => {
+        if ((el.locked === true) === locked) return el;
+        if (locked) return { ...el, locked: true };
+        const { locked: _drop, ...rest } = el;
+        return rest;
+      }));
     },
     [pushFloor],
   );
@@ -984,6 +1001,7 @@ export function VenueMapEditor({
   const nudgeSelection = useCallback((dx: number, dy: number) => {
     if (selectedIds.size === 0) return;
     pushFloor(floor => mapElements(floor, selectedIds, el => {
+      if (el.locked) return el;
       const { x, y } = containToFloor(el.x + dx, el.y + dy, el.width, el.height, el.rotation, floor.area, containment);
       return { ...el, x, y };
     }));
@@ -1031,10 +1049,22 @@ export function VenueMapEditor({
         return;
       }
       if (ctrl && (e.key === 'x' || e.key === 'X')) {
-        if (selectedIds.size > 0) {
+        // Cortar solo se lleva los no bloqueados (los bloqueados no se borran).
+        const floor = findFloor(mapRef.current, activeFloorId);
+        const ids = floor ? floor.elements.filter(el => selectedIds.has(el.id) && !el.locked).map(el => el.id) : [];
+        if (ids.length > 0) {
           e.preventDefault();
-          if (handleCopy(selectedIds, true)) handleDeleteElements([...selectedIds]);
+          if (handleCopy(ids, true)) handleDeleteElements(ids);
         }
+        return;
+      }
+      // Ctrl+Mayús+L: bloquear / desbloquear la selección.
+      if (ctrl && e.shiftKey && e.code === 'KeyL') {
+        e.preventDefault();
+        const floor = findFloor(mapRef.current, activeFloorId);
+        if (!floor || selectedIds.size === 0) return;
+        const allLocked = floor.elements.filter(el => selectedIds.has(el.id)).every(el => el.locked);
+        handleSetLocked(selectedIds, !allLocked);
         return;
       }
       if (ctrl && (e.key === 'v' || e.key === 'V')) {
@@ -1054,7 +1084,7 @@ export function VenueMapEditor({
       if (ctrl && (e.key === 'a' || e.key === 'A')) {
         e.preventDefault();
         const floor = findFloor(mapRef.current, activeFloorId);
-        if (floor) handleSelectSet(floor.elements.map(el => el.id), false);
+        if (floor) handleSelectSet(floor.elements.filter(el => !el.locked).map(el => el.id), false);
         return;
       }
       if (ctrl && e.key === '0') { e.preventDefault(); resetViewRef.current(); return; }
@@ -1092,7 +1122,7 @@ export function VenueMapEditor({
     node.addEventListener('keydown', onKey);
     return () => node.removeEventListener('keydown', onKey);
   }, [undo, redo, selectedIds, selectedWallId, activeFloorId, gridSize, effectiveReadOnly,
-      handleDuplicateElements, handleDeleteElements, handleCopy, handlePaste, handleReorder, handleDeleteWall, handleSelectSet,
+      handleDuplicateElements, handleDeleteElements, handleCopy, handlePaste, handleReorder, handleSetLocked, handleDeleteWall, handleSelectSet,
       nudgeSelection, clearSelection]);
 
   // ── Container style ──────────────────────────────────────────────────────
@@ -1319,6 +1349,7 @@ export function VenueMapEditor({
             onChangeLabels={handleChangeLabels}
             onMoveElements={handleMoveElements}
             onReorder={handleReorder}
+            onSetLocked={handleSetLocked}
             compact={compact}
             short={short}
             onClose={() => { clearSelection(); setSelectedWallId(null); }}

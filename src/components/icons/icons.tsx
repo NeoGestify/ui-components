@@ -844,6 +844,26 @@ export function IconSendBack({ className }: Props) {
     );
 }
 
+/** Candado cerrado (elemento bloqueado). */
+export function IconLock({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+    );
+}
+
+/** Candado abierto (desbloquear). */
+export function IconUnlock({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 7.75-1.4" />
+        </svg>
+    );
+}
+
 /** Bloque de filas × columnas (colocar varios elementos de un clic). */
 export function IconGridBlock({ className }: Props) {
     return (

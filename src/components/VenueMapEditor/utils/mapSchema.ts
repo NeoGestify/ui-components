@@ -136,6 +136,7 @@ function normalizeFloor(
     };
     if (typeof e.label === 'string') el.label = e.label;
     if (typeof e.clickable === 'boolean') el.clickable = e.clickable;
+    if (e.locked === true) el.locked = true;
     if (isObj(e.metadata)) el.metadata = e.metadata;
     elements.push(el);
   }

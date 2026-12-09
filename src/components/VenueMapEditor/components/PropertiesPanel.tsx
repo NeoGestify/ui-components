@@ -10,7 +10,7 @@ import type { AlignMode, DistributeAxis, Positions } from '../utils/align';
 import {
   IconAlignLeft, IconAlignCenterX, IconAlignRight, IconAlignTop, IconAlignMiddle, IconAlignBottom,
   IconDistributeX, IconDistributeY,
-  IconBringFront, IconBringForward, IconSendBackward, IconSendBack,
+  IconBringFront, IconBringForward, IconSendBackward, IconSendBack, IconLock, IconUnlock,
 } from '../../icons';
 import type { ZOrderOp } from '../utils/zOrder';
 import type { NumberingScheme } from '../utils/numbering';
@@ -35,6 +35,8 @@ interface PropertiesPanelProps {
   onMoveElements?: (positions: Positions) => void;
   /** Cambia el orden de capas de los elementos (el último se pinta encima). */
   onReorder?: (ids: string[], op: ZOrderOp) => void;
+  /** Bloquea o desbloquea elementos. */
+  onSetLocked?: (ids: string[], locked: boolean) => void;
   /** Contenedor estrecho: el panel pasa de columna lateral a hoja inferior. */
   compact?: boolean;
   /** Contenedor bajo: se limita más la altura de la hoja. */
@@ -226,6 +228,32 @@ function AlignSection({ elements, onMove }: {
   );
 }
 
+// ─── Bloqueo ──────────────────────────────────────────────────────────────────
+
+/**
+ * Botón de bloqueo: si todos están bloqueados, desbloquea; si no, bloquea.
+ */
+function LockButton({ elements, onSetLocked }: {
+  elements: MapElement[];
+  onSetLocked: (ids: string[], locked: boolean) => void;
+}) {
+  const allLocked = elements.every(e => e.locked);
+  const some = !allLocked && elements.some(e => e.locked);
+  const label = allLocked ? 'Desbloquear' : 'Bloquear';
+  return (
+    <button
+      type="button"
+      aria-pressed={allLocked}
+      title={`${label} (Ctrl+Mayús+L)`}
+      onClick={() => onSetLocked(elements.map(e => e.id), !allLocked)}
+      className={`${BTN_CLS} flex items-center justify-center gap-1.5`}
+    >
+      {allLocked ? <IconUnlock className="w-3.5 h-3.5" /> : <IconLock className="w-3.5 h-3.5" />}
+      {label}{some ? ' todos' : ''}
+    </button>
+  );
+}
+
 // ─── Orden de capas ───────────────────────────────────────────────────────────
 
 const ORDER_BUTTONS: { op: ZOrderOp; title: string; Icon: typeof IconBringFront }[] = [
@@ -394,6 +422,7 @@ export function PropertiesPanel({
   onChangeLabels,
   onMoveElements,
   onReorder,
+  onSetLocked,
   compact = false,
   short = false,
   onClose,
@@ -444,6 +473,7 @@ export function PropertiesPanel({
         {onReorder && <OrderSection ids={ids} onReorder={onReorder} />}
         {onChangeLabels && <NumberingSection elements={elements} onApply={onChangeLabels} />}
         <div className={`mt-auto px-3 py-3 flex flex-col gap-2 border-t ${border.subtle}`}>
+          {onSetLocked && <LockButton elements={elements} onSetLocked={onSetLocked} />}
           <button type="button" onClick={() => onDuplicate(ids)} className={BTN_CLS}>
             Duplicar selección
           </button>
@@ -584,10 +614,17 @@ export function PropertiesPanel({
 
       {/* Actions */}
       <div className={`px-3 pb-3 flex flex-col gap-2 border-t ${border.subtle} pt-3`}>
+        {onSetLocked && <LockButton elements={[el]} onSetLocked={onSetLocked} />}
         <button type="button" onClick={() => onDuplicate([el.id])} className={BTN_CLS}>
           Duplicar (Ctrl+D)
         </button>
-        <button type="button" onClick={() => onDelete([el.id])} className={DANGER_BTN_CLS}>
+        <button
+          type="button"
+          disabled={el.locked}
+          title={el.locked ? 'Desbloquéalo para poder eliminarlo' : undefined}
+          onClick={() => onDelete([el.id])}
+          className={`${DANGER_BTN_CLS} disabled:opacity-40 disabled:cursor-not-allowed`}
+        >
           Eliminar
         </button>
       </div>

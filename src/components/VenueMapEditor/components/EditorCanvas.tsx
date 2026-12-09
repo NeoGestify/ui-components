@@ -570,6 +570,8 @@ function EditorCanvasImpl({
       if (lasso.w > minSize || lasso.h > minSize) {
         const ids = floor.elements
           .filter(el => {
+            // Los bloqueados no entran en el lazo (sí con un clic).
+            if (el.locked) return false;
             // Se usa la huella real (con rotación) del elemento, no su caja sin
             // girar, para que el lazo atrape también los elementos rotados.
             const f = elementFootprint(el);
@@ -617,7 +619,7 @@ function EditorCanvasImpl({
   // modo edición.
   const groupMode = tool === 'SELECT' && !readOnly && !onViewerElementClick && selectedIds.size > 1;
   const selectedElements = useMemo(
-    () => (groupMode ? floor.elements.filter(el => selectedIds.has(el.id)) : []),
+    () => (groupMode ? floor.elements.filter(el => selectedIds.has(el.id) && !el.locked) : []),
     [groupMode, floor.elements, selectedIds],
   );
   const showGroupBox = selectedElements.length > 1;

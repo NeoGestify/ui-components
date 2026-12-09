@@ -20,13 +20,24 @@ describe('readVenueMapJson', () => {
       floors: [planta({
         wallNodes: [{ id: 'n1', x: 0, y: 0 }, { id: 'n2', x: 100, y: 0 }],
         walls: [{ id: 'w1', nodeAId: 'n1', nodeBId: 'n2', thickness: 8, material: 'brick' }],
-        elements: [{ id: 'e1', type: 'MESA', x: 10, y: 10, width: 40, height: 40, rotation: 90, label: 'A1', clickable: true }],
+        elements: [{ id: 'e1', type: 'MESA', x: 10, y: 10, width: 40, height: 40, rotation: 90, label: 'A1', clickable: true, locked: true }],
       })],
     };
     const r = readVenueMapJson(JSON.stringify(mapa));
     expect(r.error).toBeUndefined();
     expect(r.warnings).toEqual([]);
     expect(r.value).toEqual(mapa as never);
+  });
+
+  it('solo conserva `locked` cuando es true', () => {
+    const mapa = { id: 'm', name: 'M', floors: [planta({
+      elements: [
+        { id: 'a', type: 'T', x: 0, y: 0, width: 10, height: 10, rotation: 0, locked: 'sí' },
+        { id: 'b', type: 'T', x: 0, y: 0, width: 10, height: 10, rotation: 0, locked: false },
+      ],
+    })] };
+    const els = readVenueMapJson(JSON.stringify(mapa)).value!.floors[0].elements;
+    expect(els.map(e => 'locked' in e)).toEqual([false, false]);
   });
 
   it('explica el error cuando no es JSON', () => {

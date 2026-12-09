@@ -52,6 +52,13 @@ export interface MapElement {
    * `false`.
    */
   clickable?: boolean;
+  /**
+   * Bloqueado en el editor: se puede seleccionar con un clic (para
+   * desbloquearlo o editar sus campos en el panel), pero no se arrastra, gira
+   * ni redimensiona en el lienzo, no se borra y no entra en el lazo ni en
+   * «Seleccionar todo». No afecta al visor.
+   */
+  locked?: boolean;
   metadata?: Record<string, unknown>;
 }
 

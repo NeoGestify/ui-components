@@ -148,6 +148,7 @@ function ElementNodeImpl({
   // En edición, un elemento `clickable` se edita como cualquier otro; el flag
   // solo cambia el comportamiento en el visor.
   const viewerMode = !!onViewerClick;
+  const locked = element.locked === true;
   const isInteractive = tool === 'SELECT' && !viewerMode;
 
   /** Marca un arrastre recién terminado para que el `click` posterior no
@@ -320,7 +321,8 @@ function ElementNodeImpl({
         if (clickable) { e.stopPropagation(); onViewerClick?.(id); }
         return;
       }
-      if (tool === 'ERASE') { e.stopPropagation(); onDelete(id); return; }
+      // Un elemento bloqueado no se borra con la goma.
+      if (tool === 'ERASE') { e.stopPropagation(); if (!locked) onDelete(id); return; }
       if (tool === 'SELECT') {
         e.stopPropagation();
         onSelect(id, e.ctrlKey || e.metaKey || e.shiftKey);
@@ -328,7 +330,7 @@ function ElementNodeImpl({
       // En PLACE / WALL / PAN el evento sigue su curso hasta el lienzo, para
       // poder colocar un elemento o trazar una pared encima de otro.
     },
-    [id, tool, onDelete, onSelect, onViewerClick, viewerMode, clickable],
+    [id, tool, onDelete, onSelect, onViewerClick, viewerMode, clickable, locked],
   );
 
   // `pointerdown` de un elemento clickable en el visor que no debe llegar al
@@ -342,8 +344,8 @@ function ElementNodeImpl({
   const fillColor = statusFill ?? typeDef.color;
   const bodyCursor = viewerMode
     ? (clickable ? 'pointer' : 'default')
-    : tool === 'ERASE' ? 'crosshair'
-    : tool === 'SELECT' ? 'move'
+    : tool === 'ERASE' ? (locked ? 'not-allowed' : 'crosshair')
+    : tool === 'SELECT' ? (locked ? 'default' : 'move')
     : 'inherit';
   const selectionStroke = palette.accent;
 
@@ -363,8 +365,10 @@ function ElementNodeImpl({
   };
 
   const bodyHandlers = {
+    // Bloqueado: el `pointerdown` no arrastra, pero tampoco debe llegar al
+    // lienzo (empezaría un lazo); el `click` posterior lo selecciona.
     onPointerDown: isInteractive
-      ? handleBodyDown
+      ? (locked ? blockPointer : handleBodyDown)
       : (viewerMode && clickable) ? blockPointer : undefined,
     onClick: handleBodyClick,
     style: bodyStyle,
@@ -550,8 +554,24 @@ function ElementNodeImpl({
         </text>
       )}
 
+      {/* ── Candado de un elemento bloqueado (solo seleccionado) ── */}
+      {isSelected && locked && !viewerMode && (
+        <g
+          data-vme-locked=""
+          transform={`translate(${x + w}, ${y}) scale(${1 / zoom}) translate(-6, -16)`}
+          style={{ pointerEvents: 'none' }}
+        >
+          <title>Bloqueado</title>
+          <rect x={-3} y={-3} width={18} height={18} rx={4} fill={palette.handleFill} stroke={selectionStroke} strokeWidth={1} />
+          <g transform="translate(1.5, 1.5) scale(0.5)" fill="none" stroke={selectionStroke} strokeWidth={2.5} strokeLinecap="round">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </g>
+        </g>
+      )}
+
       {/* ── Selection overlays (mango de giro + redimensión) ── */}
-      {isSelected && showHandles && tool === 'SELECT' && !viewerMode && (
+      {isSelected && showHandles && !locked && tool === 'SELECT' && !viewerMode && (
         <>
           {/* Rotate line + handle */}
           <line
