@@ -5,6 +5,12 @@ import { parseSvgMarkup } from '../utils/svgParser';
 import { sanitizeImageSrc } from '../utils/imageSrc';
 import { isClickable } from '../utils/interaction';
 import { numberElements } from '../utils/numbering';
+import { alignElements, distributeElements } from '../utils/align';
+import type { AlignMode, DistributeAxis, Positions } from '../utils/align';
+import {
+  IconAlignLeft, IconAlignCenterX, IconAlignRight, IconAlignTop, IconAlignMiddle, IconAlignBottom,
+  IconDistributeX, IconDistributeY,
+} from '../../icons';
 import type { NumberingScheme } from '../utils/numbering';
 import { bg, bgHover, border, focusVisibleRing, ringAccent, text, textHover } from '../../../theme/tokens';
 import { motion } from '../../../theme/motion';
@@ -23,6 +29,8 @@ interface PropertiesPanelProps {
   onDuplicate: (ids: string[]) => void;
   /** Cambia la etiqueta de varios elementos de una vez (un paso de deshacer). */
   onChangeLabels?: (labels: Map<string, string>) => void;
+  /** Mueve varios elementos a la vez (alinear, distribuir): un paso de deshacer. */
+  onMoveElements?: (positions: Positions) => void;
   /** Contenedor estrecho: el panel pasa de columna lateral a hoja inferior. */
   compact?: boolean;
   /** Contenedor bajo: se limita más la altura de la hoja. */
@@ -42,7 +50,7 @@ const PANEL_BASE =
  * la mitad de la pantalla de un móvil y dejan el lienzo inservible.
  */
 function panelCls(compact: boolean, short: boolean): string {
-  if (!compact) return `${PANEL_BASE} w-56 border-l`;
+  if (!compact) return `${PANEL_BASE} w-56 border-l overflow-y-auto`;
   return `${PANEL_BASE} w-full border-t ${short ? 'max-h-[55%]' : 'max-h-[45%]'} overflow-y-auto`;
 }
 const HEADER_CLS =
@@ -160,6 +168,57 @@ function PanelHeader({
         </button>
       )}
     </div>
+  );
+}
+
+// ─── Alinear y distribuir ─────────────────────────────────────────────────────
+
+const ALIGN_BUTTONS: { mode: AlignMode; title: string; Icon: typeof IconAlignLeft }[] = [
+  { mode: 'left', title: 'Alinear a la izquierda', Icon: IconAlignLeft },
+  { mode: 'centerX', title: 'Centrar en horizontal', Icon: IconAlignCenterX },
+  { mode: 'right', title: 'Alinear a la derecha', Icon: IconAlignRight },
+  { mode: 'top', title: 'Alinear arriba', Icon: IconAlignTop },
+  { mode: 'middle', title: 'Centrar en vertical', Icon: IconAlignMiddle },
+  { mode: 'bottom', title: 'Alinear abajo', Icon: IconAlignBottom },
+];
+
+const DISTRIBUTE_BUTTONS: { axis: DistributeAxis; title: string; Icon: typeof IconAlignLeft }[] = [
+  { axis: 'x', title: 'Distribuir en horizontal', Icon: IconDistributeX },
+  { axis: 'y', title: 'Distribuir en vertical', Icon: IconDistributeY },
+];
+
+const ICON_BTN_CLS =
+  `flex items-center justify-center h-7 cursor-pointer rounded border ${border.subtle} ` +
+  `${text.muted} ${bgHover.surface} ${textHover.base} ${motion.colors} ` +
+  'disabled:opacity-30 disabled:cursor-not-allowed ' + FOCUS_CLS;
+
+function AlignSection({ elements, onMove }: {
+  elements: MapElement[];
+  onMove: (positions: Positions) => void;
+}) {
+  const run = (pos: Positions) => { if (pos.size > 0) onMove(pos); };
+  return (
+    <section aria-label="Alinear" className={`flex flex-col gap-2 px-3 py-3 border-t ${border.subtle}`}>
+      <span className={FIELD_LABEL_CLS}>Alinear</span>
+      <div className="grid grid-cols-6 gap-1">
+        {ALIGN_BUTTONS.map(({ mode, title, Icon }) => (
+          <button key={mode} type="button" title={title} aria-label={title}
+                  onClick={() => run(alignElements(elements, mode))} className={ICON_BTN_CLS}>
+            <Icon className="w-4 h-4" />
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-1">
+        {DISTRIBUTE_BUTTONS.map(({ axis, title, Icon }) => (
+          <button key={axis} type="button" disabled={elements.length < 3}
+                  title={elements.length < 3 ? `${title} (hacen falta 3 o más)` : title} aria-label={title}
+                  onClick={() => run(distributeElements(elements, axis))} className={`${ICON_BTN_CLS} gap-1 text-[11px]`}>
+            <Icon className="w-4 h-4" />
+            <span>{axis === 'x' ? 'Horiz.' : 'Vert.'}</span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -304,6 +363,7 @@ export function PropertiesPanel({
   onDelete,
   onDuplicate,
   onChangeLabels,
+  onMoveElements,
   compact = false,
   short = false,
   onClose,
@@ -346,10 +406,11 @@ export function PropertiesPanel({
     return (
       <div className={panelCls(compact, short)}>
         <PanelHeader title="Propiedades" compact={compact} onClose={onClose} />
-        <div className="flex flex-col items-center justify-center gap-1 p-4 text-center">
-          <span className={`text-2xl font-bold ${text.muted}`}>{count}</span>
+        <div className="flex items-baseline justify-center gap-1.5 px-3 py-2.5">
+          <span className={`text-lg font-bold ${text.muted}`}>{count}</span>
           <span className={`text-xs ${text.faint}`}>elementos seleccionados</span>
         </div>
+        {onMoveElements && <AlignSection elements={elements} onMove={onMoveElements} />}
         {onChangeLabels && <NumberingSection elements={elements} onApply={onChangeLabels} />}
         <div className={`mt-auto px-3 py-3 flex flex-col gap-2 border-t ${border.subtle}`}>
           <button type="button" onClick={() => onDuplicate(ids)} className={BTN_CLS}>

@@ -3100,6 +3100,11 @@ lasso or wall in progress, so a pinch can't be mistaken for a selection.
   handles: its top handle rotates the group around its center (`Shift`: 15°
   steps) and its corners scale it uniformly from the opposite corner. Each
   gesture is one undo step.
+- **Align / distribute**: with several selected, the panel's *Alinear*
+  section aligns their visible edges or centers (left, center, right, top,
+  middle, bottom, using each element's rotated footprint) and, with three or
+  more, spreads them with equal gaps horizontally or vertically (the two ends
+  stay put).
 - **Numbering**: with several selected, the panel's *Numerar* section labels
   them in reading order (rows top to bottom, each left to right): by rows
   (`A1, A2… B1…`) or sequential (`1, 2, 3…`, with an optional prefix such as

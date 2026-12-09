@@ -716,6 +716,94 @@ export function IconPaste({ className }: Props) {
     );
 }
 
+/** Alinear a la izquierda. */
+export function IconAlignLeft({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4 3v18" />
+            <rect x="7" y="6" width="12" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="7" y="14" width="7" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Centrar en horizontal. */
+export function IconAlignCenterX({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 3v18" />
+            <rect x="5" y="6" width="14" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="8" y="14" width="8" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Alinear a la derecha. */
+export function IconAlignRight({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M20 3v18" />
+            <rect x="5" y="6" width="12" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="10" y="14" width="7" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Alinear arriba. */
+export function IconAlignTop({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 4h18" />
+            <rect x="6" y="7" width="4" height="12" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="14" y="7" width="4" height="7" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Centrar en vertical. */
+export function IconAlignMiddle({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 12h18" />
+            <rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="14" y="8" width="4" height="8" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Alinear abajo. */
+export function IconAlignBottom({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 20h18" />
+            <rect x="6" y="5" width="4" height="12" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="14" y="10" width="4" height="7" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Distribuir en horizontal (huecos iguales). */
+export function IconDistributeX({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 3v18M21 3v18" />
+            <rect x="6" y="7" width="4" height="10" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="14" y="7" width="4" height="10" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Distribuir en vertical (huecos iguales). */
+export function IconDistributeY({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 3h18M3 21h18" />
+            <rect x="7" y="6" width="10" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="7" y="14" width="10" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
 /** Bloque de filas × columnas (colocar varios elementos de un clic). */
 export function IconGridBlock({ className }: Props) {
     return (

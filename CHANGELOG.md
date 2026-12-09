@@ -67,6 +67,18 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: alinear y distribuir
+
+Con varios seleccionados, el panel tiene una sección «Alinear»: bordes
+izquierdo, derecho, superior e inferior, y centros horizontal y vertical, con
+la huella visible de cada elemento (giro incluido). Con tres o más, distribuir
+los reparte con huecos iguales en horizontal o en vertical sin mover los
+extremos. Cada acción es un paso de deshacer. Ocho iconos nuevos
+(`IconAlign*`, `IconDistributeX/Y`).
+
+El panel lateral ahora se desplaza si su contenido no cabe, y el contador de
+la selección múltiple ocupa una sola línea.
+
 ### `VenueMapEditor`: copiar, cortar y pegar
 
 `Ctrl+C`, `Ctrl+X` y `Ctrl+V`, con botones Copiar y Pegar en la barra para

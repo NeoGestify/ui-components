@@ -857,6 +857,18 @@ export function VenueMapEditor({
     [pushFloor],
   );
 
+  /** Varias posiciones a la vez (alinear / distribuir), un paso de deshacer. */
+  const handleMoveElements = useCallback(
+    (positions: Map<string, { x: number; y: number }>) => {
+      if (positions.size === 0) return;
+      pushFloor(floor => mapElements(floor, new Set(positions.keys()), el => {
+        const p = positions.get(el.id)!;
+        return p.x === el.x && p.y === el.y ? el : { ...el, x: p.x, y: p.y };
+      }));
+    },
+    [pushFloor],
+  );
+
   const handleChangeLabels = useCallback(
     (labels: Map<string, string>) => {
       if (labels.size === 0) return;
@@ -1283,6 +1295,7 @@ export function VenueMapEditor({
             onDelete={handleDeleteElements}
             onDuplicate={handleDuplicateElements}
             onChangeLabels={handleChangeLabels}
+            onMoveElements={handleMoveElements}
             compact={compact}
             short={short}
             onClose={() => { clearSelection(); setSelectedWallId(null); }}
