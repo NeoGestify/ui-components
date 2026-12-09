@@ -1,5 +1,299 @@
 # Changelog
 
+## 3.11.0
+
+### Arreglos en varios componentes
+
+Salieron al escribir la skill `neogestify-ui` y comprobar cada componente
+contra el código:
+
+- **`VenueMapEditor`**: un `initialMap` nuevo reinicia el historial, como
+  decía la documentación. Antes se apilaba: si el editor se montaba vacío y
+  luego llegaba el mapa de la API, Ctrl+Z volvía al mapa vacío y ese deshacer
+  disparaba `onCommit`, con lo que la app guardaba un mapa vacío.
+- **`Slider`** sin controlar: el relleno de la barra y `showValue` siguen al
+  arrastre (antes se quedaban en el valor inicial).
+- **`TextArea`** sin controlar: `showCount` cuenta lo escrito (antes marcaba 0).
+- **`Table` / `DataTable`**: una fila con `onRowClick` ya no reacciona a los
+  clics y teclas de los controles de sus celdas. Marcar la casilla de selección
+  ya no abre la fila y el Espacio sobre la casilla vuelve a marcarla.
+- **`DataTable`**: los vacíos van al final también en orden descendente, y
+  `getRowId` recibe siempre la posición de la fila en `data`, también al
+  cambiar de página.
+- **`Breadcrumb`**: con `maxItems` 1 o 2 ya no desaparece la página actual.
+- **`Card`** `interactive`: un `onKeyDown` propio ya no le quita Intro y
+  Espacio.
+- **`Progress`**: el nombre accesible (`aria-label`, o la etiqueta visible)
+  va en la barra `role="progressbar"` y no en el envoltorio.
+- **`ToastProvider`**: `dismissAll()` avisa a cada `onDismiss`.
+- **`DatePicker`**: dentro de un `Modal` o `Drawer`, la hoja móvil se abre
+  encima del diálogo y no detrás. Además, al cerrarla ya no desbloquea el
+  scroll que el diálogo mantiene.
+- **Iconos**: `BashIcon` sustituye a `bashIcon`, que en JSX no se pintaba
+  porque React toma los nombres en minúscula por etiquetas HTML; `bashIcon`
+  sigue exportado como alias deprecado. `ClaudeIcon`, `GeminiIcon`,
+  `OpenAIIcon`, `AnthropicIcon` y `GoogleIcon` ya no exigen `className`.
+- **README** al día con el código: `sweetalert2` hace falta si se importa de
+  la raíz del paquete, el paquete sí lleva `"use client"` (salvo `/tokens`),
+  tamaños `sm`/`md`/`lg`, props que faltaban, la lista completa de iconos y el
+  ejemplo del VenueMap, que guarda en `onCommit`.
+
+### Skills públicas de Claude Code y releases automáticas
+
+El paquete trae dos skills de Claude Code en `skills/`, también adjuntas como
+`.zip` en cada release de GitHub:
+
+- **`neogestify-ui`** (nueva): enseña a un agente a usar toda la librería en
+  una app — configuración de Tailwind v4 por framework, tema y modo oscuro, y
+  la API exacta de cada componente, comprobada contra el código. Un `SKILL.md`
+  corto con las reglas que más se rompen y una referencia por área
+  (formularios, datos, presentación y navegación, capas flotantes, alertas,
+  iconos y calendario, VenueMap) que se lee solo cuando hace falta.
+- **`venuemap-libreria`**: crear librerías de piezas y paletas base del
+  VenueMap. Ya no depende de rutas de este repositorio y explica cómo afectan a
+  las piezas las novedades de esta versión (buscador, numeración, colores de
+  estado propios, exportación).
+
+Cada versión nueva que llega a `main` publica su release de GitHub con las
+notas de este CHANGELOG, el paquete `.tgz` y las skills.
+
+### `VenueMapEditor`: más rápido al arrastrar y hacer zoom, `onCommit` e importación validada
+
+**Arrastrar ya no repinta el mapa entero.** Los manejadores que el editor pasa a
+cada elemento dependían del mapa, así que cambiaban en cada fotograma de un
+arrastre y todos los elementos se volvían a pintar aunque solo se moviese uno.
+Ahora las ediciones son actualizaciones funcionales y los manejadores son
+estables: solo se repinta lo que cambia. Con 20 elementos, arrastrar uno durante
+20 fotogramas pasó de 924 renders de elementos a 40.
+
+**El zoom tampoco.** Trazos y etiquetas se ajustan al zoom por CSS (variable
+`--vme-zoom`); solo el elemento seleccionado recibe el zoom, para sus tiradores.
+Tres pasos de zoom pasaron de 120 renders de elementos a 0. En pantalla se ve igual.
+
+**`onCommit`**, prop nueva: avisa solo de cambios confirmados (al soltar un
+arrastre, colocar, borrar, editar, deshacer o rehacer); nunca a mitad de un
+gesto, ni al montar, ni cuando el mapa llega por `initialMap`. `onChange` sigue
+disparándose en cada fotograma, como antes: para guardar el mapa en una API o en
+`localStorage`, usa `onCommit`.
+
+```tsx
+<VenueMapEditor initialMap={map} onCommit={m => api.saveMap(m)} />
+```
+
+**Importar mapas y librerías valida el archivo.** Antes el JSON entraba tal
+cual: un archivo que no era JSON fallaba sin decir nada, y una planta sin
+`elements` o un elemento sin `width` rompían el editor. Ahora se corrige lo que
+tiene arreglo (valores por defecto, ids repetidos), se descarta lo que no, y el
+editor muestra un aviso con lo que pasó («El archivo no trae plantas: ¿es una
+librería en vez de un mapa?», «Se descartaron 2 elementos incompletos»). Las
+funciones quedan exportadas para validar mapas que llegan de una API:
+`normalizeVenueMap`, `normalizeLibrary`, `readVenueMapJson` y `readLibraryJson`.
+
+Además, deshacer a mitad de un arrastre vuelve al estado de antes del gesto, y
+los cambios que no cambian nada (renombrar con el mismo nombre, por ejemplo) ya
+no dejan un paso de deshacer vacío. Hay pruebas nuevas para el historial, la
+validación, la contención en el suelo y el inglete de las paredes.
+
+### `VenueMapEditor`: mapas grandes a 60 fps
+
+Con 2.000 elementos (build de producción), el zoom con rueda iba a ~13 fps y
+arrastrar un elemento a ~31 fps; ahora los dos van a 60. Script, estilos y
+maquetación del zoom pasan de 5.872 ms a 548 ms cada 60 fotogramas, y el
+arrastre de 1.299 ms a 123 ms de script.
+
+- **Capa de elementos aparte, memoizada y por bloques de 128.** Pan, zoom y lazo
+  ya no recorren los elementos, y al arrastrar uno solo se revisa su bloque.
+- **Una actualización por fotograma** para rueda, pan y pellizco: un trackpad
+  manda varios eventos por fotograma y cada uno era un render.
+- **Bordes con `vector-effect: non-scaling-stroke`**, sin variable CSS. Las
+  etiquetas solo se reajustan cuando el zoom se detiene (~120 ms) y mientras
+  dura se ocultan: el texto SVG es lo más caro de un mapa grande, porque Chrome
+  lo vuelve a maquetar entero con cada cambio de escala.
+- **Las etiquetas no se pintan si el elemento mide menos de 12 px de alto en
+  pantalla**, donde no cabían y no se leían. Es un cambio visible: con el mapa
+  muy alejado ya no aparecen; al acercarse, vuelven. La del elemento
+  seleccionado se pinta siempre.
+- **Durante un pan el mapa va en una capa compuesta**: el navegador desplaza la
+  imagen ya pintada en vez de rasterizarla en cada fotograma (con zoom acercado,
+  de 990 ms a 103 ms de raster cada 60 fotogramas).
+- **Al cargar, cada elemento se pinta una sola vez**: los elementos se montan ya
+  con el encuadre inicial, en lugar de pintarse con zoom 1 y repintarse al encuadrar.
+
+El showcase tiene un contador de renders y botones para cargar mapas de 300 y
+2.000 elementos.
+
+### `VenueMapEditor`: minimapa
+
+Nueva prop `minimap` (`true` u opciones `position`, `width`, `height`,
+`collapsed`): vista general de la planta en una esquina del lienzo, con el
+recuadro de lo que se ve. Clic o arrastre para mover la vista (sin cambiar el
+zoom) y flechas con el foco en él; se puede plegar. Los elementos se dibujan
+en un único trazado memoizado y el arrastre usa la misma capa compuesta que el
+pan: 60 fps con 2.000 elementos. Tipo nuevo: `MinimapOptions`. Icono nuevo:
+`IconMinimap`.
+
+### `VenueMapEditor`: exportar la planta a PNG/SVG desde la barra
+
+Dos botones nuevos en la barra, junto a exportar/importar JSON, descargan la
+planta activa como PNG (a 2 px por unidad) o SVG, con el mismo dibujo que la
+API por ref. El archivo se llama «Mapa - Planta.png|svg» (la planta solo si
+hay más de una), sin caracteres que el sistema de archivos no admite; un
+fallo se muestra como aviso. La exportación a JSON usa el mismo nombre
+saneado y ya no revoca el enlace antes de que empiece la descarga. Iconos
+nuevos: `IconImage`, `IconVector`.
+
+### `VenueMapEditor`: API por ref (`VenueMapHandle`)
+
+`VenueMapEditor` y `VenueMapViewer` aceptan `ref` y exponen `fitView()`,
+`zoomTo(id)`, `zoomBy(factor)`, `getMap()`, `getActiveFloorId()`,
+`setActiveFloor(id)`, `undo()`, `redo()`, `exportSvg(opciones?)` y
+`exportPng(opciones?)`. La exportación dibuja la planta con las mismas capas
+que el lienzo, pero sin nada de la edición (selección, tiradores, cuadrícula),
+con las etiquetas que caben a la escala de salida; el PNG se rasteriza a su
+tamaño final (por defecto 2 px por unidad, como máximo 8192 px de lado) y
+admite fondo transparente. Tipos nuevos: `VenueMapHandle`,
+`ExportImageOptions`.
+
+### `VenueMapEditor`: `onElementHover`
+
+Nueva prop `onElementHover(element | null)`: avisa cuando el ratón entra en un
+elemento y cuando sale de todos. Funciona en el editor y en el visor, con
+cualquier elemento (también los no `clickable`, que en el visor no reciben
+eventos), respeta el giro y la forma redonda, y devuelve el de más arriba. No
+se dispara con el dedo ni durante un arrastre. Se detecta por posición en el
+lienzo, sin eventos en cada elemento: ~0,02 ms por movimiento con 2.000
+elementos, y nada si no se usa la prop.
+
+### `VenueMapEditor`: buscar y enfocar elementos
+
+Nueva prop `focusElementId`: al cambiar, el editor o el visor va a la planta del
+elemento, lo centra con algo de contexto y lo resalta con un anillo que late
+unos segundos (sin animación si se pide movimiento reducido); en el editor,
+además, lo selecciona. Si está en otra planta se va directo a él, sin pintar
+antes la planta entera.
+
+Buscador de elementos junto a las pestañas (lupa o `Ctrl+F`): busca por
+etiqueta o por tipo en todas las plantas, sin distinguir tildes ni
+mayúsculas, con orden natural (A2 antes que A10); flechas e `Intro` para ir
+al resultado. Activo por defecto en el editor; en el visor se activa con
+`searchable`.
+
+### `VenueMapEditor`: colores de estado configurables y leyenda
+
+Los colores de `elementStatus` salen ahora de la paleta
+(`palette.<tema>.statusColors`), que se fusiona clave a clave: se puede cambiar
+uno solo o añadir estados propios (`status: 'vip'` con
+`statusColors: { vip: '#d8b4fe' }`). `ElementStatus.status` admite cualquier
+texto además de los cuatro incluidos. Nueva prop `statusLegend`: una leyenda
+sobre el lienzo con los estados de la planta activa, su color y su recuento
+(etiquetas, esquina y recuentos configurables). Tipos nuevos exportados:
+`BuiltInStatus`, `StatusLegendOptions`. Los colores por defecto no cambian.
+
+### `VenueMapEditor`: nombre del mapa editable
+
+El nombre del mapa (`VenueMap.name`) se muestra a la izquierda de las
+pestañas de plantas, en modo edición, y se cambia con un clic: `Intro` guarda,
+`Esc` descarta, un nombre vacío no se guarda y el cambio es un paso de
+deshacer. El visor no lo muestra. Icono nuevo: `IconPencil`.
+
+### `VenueMapEditor`: paredes con ángulo fijo y cotas
+
+Al trazar una pared, `Mayús` fija el ángulo a múltiplos de 45° (horizontal,
+vertical y diagonales) y una cota junto al tramo muestra su longitud y su
+ángulo. El panel de una pared seleccionada muestra su longitud. Nueva prop
+`measureUnit` (p. ej. `{ unitsPer: 50, suffix: 'm' }`) para mostrar las
+longitudes en metros u otra unidad; sin ella se muestran en unidades del
+lienzo. Se exporta el tipo `MeasureUnit`.
+
+### `VenueMapEditor`: guías inteligentes
+
+Al arrastrar un elemento o un grupo, sus bordes y su centro se enganchan a los
+de los demás elementos y del suelo cuando están a menos de 6 px de pantalla, y
+se dibujan las guías (color nuevo `palette.guide`). Con `Alt` pulsado se mueve
+libremente; la prop `smartGuides={false}` las desactiva. Las huellas se
+guardan en caché por objeto: con 2.000 elementos el cálculo cuesta ~0,6 ms
+por fotograma.
+
+### `VenueMapEditor`: bloquear elementos
+
+Nuevo campo opcional `MapElement.locked`. Un elemento bloqueado se selecciona
+con un clic (para desbloquearlo o editar sus campos), pero no se arrastra,
+gira, redimensiona, borra (ni con Supr ni con la goma) ni entra en el lazo o
+en `Ctrl+A`. En un grupo se queda quieto y al alinear sirve de referencia. Se
+bloquea con el botón del panel o `Ctrl+Mayús+L`, y muestra un candado al
+seleccionarlo. Cortar solo se lleva los no bloqueados. La importación lo
+conserva cuando es `true`. Iconos nuevos: `IconLock`, `IconUnlock`.
+
+### `VenueMapEditor`: orden de capas
+
+Traer al frente, adelante, atrás y al fondo, para uno o varios elementos, desde
+la sección «Orden» del panel o con `Ctrl+]` / `Ctrl+[` (con Mayús, hasta el
+extremo). Se conserva el orden relativo entre los elementos movidos, un bloque
+contiguo se mueve entero y una orden que no cambia nada no deja un paso vacío
+en el historial. Iconos nuevos: `IconBringFront`, `IconBringForward`,
+`IconSendBackward`, `IconSendBack`.
+
+### `VenueMapEditor`: alinear y distribuir
+
+Con varios seleccionados, el panel tiene una sección «Alinear»: bordes
+izquierdo, derecho, superior e inferior, y centros horizontal y vertical, con
+la huella visible de cada elemento (giro incluido). Con tres o más, distribuir
+los reparte con huecos iguales en horizontal o en vertical sin mover los
+extremos. Cada acción es un paso de deshacer. Ocho iconos nuevos
+(`IconAlign*`, `IconDistributeX/Y`).
+
+El panel lateral ahora se desplaza si su contenido no cabe, y el contador de
+la selección múltiple ocupa una sola línea.
+
+### `VenueMapEditor`: copiar, cortar y pegar
+
+`Ctrl+C`, `Ctrl+X` y `Ctrl+V`, con botones Copiar y Pegar en la barra para
+pantallas táctiles. Se puede pegar en la misma planta (cada pegado se desplaza
+20 px) o en otra, donde el primer pegado cae en la misma posición: útil para
+repetir una disposición entre plantas. Tras cortar, el primer pegado devuelve
+los elementos a su sitio. Lo pegado se contiene en el suelo como una pieza y
+queda seleccionado; cada pegado es un paso de deshacer.
+
+### `VenueMapEditor`: numeración automática
+
+Con varios elementos seleccionados, el panel tiene una sección «Numerar»:
+por filas (A1, A2… B1, B2…) o correlativo (1, 2, 3…, con prefijo opcional
+como «Mesa »), desde el número que se elija. El orden sale de la posición en
+el plano (filas de arriba abajo, cada una de izquierda a derecha, tolerando
+filas algo desalineadas) y se ve una vista previa antes de aplicarlo. Es un
+solo paso de deshacer. Las filas pasan de Z a AA, AB…
+
+Volver a la herramienta Seleccionar desde la barra ya no borra la selección
+(con la tecla V ya no lo hacía): un bloque recién colocado se puede numerar
+directamente.
+
+### `VenueMapEditor`: colocar en bloque (filas × columnas)
+
+Con la herramienta Colocar, la barra de la paleta tiene «Filas × Columnas» y
+«Separación». Un clic coloca el bloque entero centrado en el cursor (hasta
+50 × 50), metido en el suelo como una pieza, y queda seleccionado. Una silueta
+muestra el bloque bajo el cursor antes de colocarlo. Es un solo paso de
+deshacer. Con 1 × 1 todo funciona como antes.
+
+### `VenueMapEditor`: mover, girar y escalar varios elementos a la vez
+
+Con varios elementos seleccionados, arrastrar uno ya no mueve solo ese: se
+mueven todos. Al llegar al borde del suelo el grupo se detiene entero, sin
+apilarse contra el borde ni perder su disposición.
+
+Con dos o más seleccionados aparece un recuadro de grupo en lugar de los
+tiradores de cada elemento: el de arriba gira el grupo como una pieza
+alrededor de su centro (Mayús: pasos de 15°) y las esquinas lo escalan desde
+la esquina opuesta. La escala es uniforme, para no deformar elementos girados.
+Cada gesto es un solo paso de deshacer.
+
+Arreglos que salieron al probarlo:
+
+- Al soltar un arrastre fuera del elemento, el siguiente clic sobre él se
+  ignoraba (por ejemplo, un Ctrl+clic para añadirlo a la selección).
+- Al deshacer o importar, la selección podía seguir apuntando a elementos que
+  ya no existen; ahora se depura sola.
+
 ## 3.10.8
 
 ### Skill para que los agentes hagan librerías del VenueMap

@@ -19,6 +19,10 @@ export type {
   ElementGroup,
   ElementLibrary,
   ElementStatus,
+  BuiltInStatus,
+  StatusLegendOptions,
+  VenueMapHandle,
+  MinimapOptions,
   VenueMapEditorProps,
   VenueMapViewerProps,
 } from './types';
@@ -40,6 +44,8 @@ export { snapToGrid, snapPoint, findNearestNode } from './utils/snapUtils';
 export { parseSvgMarkup } from './utils/svgParser';
 export type { ParsedSvgMarkup } from './utils/svgParser';
 export { sanitizeImageSrc, fileToDataUri, IMAGE_ACCEPT } from './utils/imageSrc';
+export { normalizeVenueMap, normalizeLibrary, readVenueMapJson, readLibraryJson } from './utils/mapSchema';
+export type { SchemaResult } from './utils/mapSchema';
 export {
   containToFloor,
   elementCorners,
@@ -50,3 +56,5 @@ export {
   rectsOverlap,
 } from './utils/collision';
 export type { ContainmentMode, Rect, Point } from './utils/collision';
+export type { MeasureUnit } from './utils/measure';
+export type { ExportImageOptions } from './utils/exportImage';

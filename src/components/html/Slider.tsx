@@ -6,6 +6,7 @@ import { text } from '../../theme/tokens';
 import { motionStyle, type AnimatableProps } from '../../theme/motion';
 import { cn } from '../../internal/cn';
 import { toOptions, type OptionsInput } from '../../internal/options';
+import { useControllableState } from '../../internal/useControllableState';
 import { Field, describedBy, useFieldIds } from './Field';
 
 type SliderSize = 'sm' | 'md' | 'lg';
@@ -93,10 +94,13 @@ export const Slider = forwardRef<HTMLInputElement, SliderProps>(({
 }, ref) => {
   const ids = useFieldIds(id, 'slider');
 
-  // Sin `value` el control va sin controlar y el valor pintado sale del DOM;
-  // el relleno de la barra necesita saberlo igualmente, así que se calcula del
-  // valor actual o, en su defecto, del inicial.
-  const actual = value ?? defaultValue ?? min;
+  // El valor vive aquí también sin `value`: el relleno de la barra y
+  // `showValue` tienen que seguir al arrastre, y el DOM no avisa a React.
+  const [actual, setActual] = useControllableState<number>({
+    value,
+    defaultValue: defaultValue ?? min,
+    onChange,
+  });
   const porcentaje = max === min ? 0 : ((actual - min) / (max - min)) * 100;
 
   const marcas = useMemo(() => (marks ? toOptions<number>(marks) : []), [marks]);
@@ -131,15 +135,14 @@ export const Slider = forwardRef<HTMLInputElement, SliderProps>(({
         min={min}
         max={max}
         step={step}
-        value={value}
-        defaultValue={defaultValue}
+        value={actual}
         disabled={disabled}
         required={required}
         name={name}
         aria-label={label === undefined ? ariaLabel : undefined}
         aria-describedby={describedBy(ids, error, helperText)}
         aria-invalid={error ? true : undefined}
-        onChange={e => onChange?.(Number(e.target.value))}
+        onChange={e => setActual(Number(e.target.value))}
         // `change` en un range solo llega al soltar en algunos navegadores y en
         // cada paso en otros. `pointerup` y `keyup` son fiables en todos.
         onPointerUp={e => onChangeEnd?.(Number((e.target as HTMLInputElement).value))}

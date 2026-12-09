@@ -268,9 +268,12 @@ export const ToastProvider: FC<ToastProviderProps> = ({
 
   const dismissAll = useCallback(() => {
     for (const id of timers.current.keys()) limpiarTimer(id);
+    // `onDismiss` promete avisar al desaparecer, también si los quita todos.
+    const avisos = [...onDismissRef.current.values()];
+    onDismissRef.current.clear();
     setToasts([]);
     restante.current.clear();
-    onDismissRef.current.clear();
+    for (const aviso of avisos) aviso();
   }, [limpiarTimer]);
 
   // ── Pausa al pasar por encima o al enfocar ────────────────────────────────

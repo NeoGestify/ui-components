@@ -1,5 +1,5 @@
-import { useRef, useEffect, useState, useCallback, useMemo, useId } from 'react';
-import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react';
+import { useRef, useEffect, useState, useCallback, useMemo, useId, memo } from 'react';
+import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, CSSProperties } from 'react';
 import type { Floor, WallNode, ElementTypeDef, ToolMode } from '../types';
 import type { PanZoomState, Bounds } from '../hooks/usePanZoom';
 import type { VenuePalette } from '../theme';
@@ -11,14 +11,24 @@ import { elementFootprint } from '../utils/collision';
 import { GridOverlay } from './GridOverlay';
 import { Artboard } from './Artboard';
 import { WallLayer } from './WallLayer';
-import { ElementNode } from './ElementNode';
-import { isClickable } from '../utils/interaction';
+import { ElementsLayer } from './ElementsLayer';
+import { SelectionOverlay } from './SelectionOverlay';
+import type { ElementGeom } from '../utils/groupTransform';
+import type { BlockCell } from '../utils/placement';
+import type { Guide } from '../utils/guides';
+import { constrainAngle, formatLength, segmentAngle } from '../utils/measure';
+import type { MeasureUnit } from '../utils/measure';
+import { elementAt } from '../utils/hitTest';
+import { Minimap } from './Minimap';
+import type { MinimapOptions } from '../types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SNAP_PX           = 10;   // screen pixels for wall-node snap
 const DEFAULT_THICKNESS = 8;    // canvas units
 const PLANE             = 50000;
+/** Pausa tras el último cambio de zoom antes de reajustar las etiquetas. */
+const LABEL_ZOOM_SETTLE_MS = 120;
 
 // ─── Floor bounds ─────────────────────────────────────────────────────────────
 
@@ -111,7 +121,20 @@ interface EditorCanvasProps {
   onRotateElement: (id: string, rotation: number) => void;
   onRotateCommit: (id: string, rotation: number) => void;
   onDeleteElement: (id: string) => void;
+  /** Fotograma de un giro o escala del grupo seleccionado. */
+  onGroupTransform?: (next: ElementGeom[]) => void;
+  /** Fin del giro o escala del grupo. */
+  onGroupTransformCommit?: (next: ElementGeom[]) => void;
   onPlaceElement: (canvasX: number, canvasY: number) => void;
+  /**
+   * Celdas del bloque que se colocará, relativas a su centro. Con la
+   * herramienta Colocar se dibujan bajo el cursor como silueta.
+   */
+  placePreview?: BlockCell[] | null;
+  /** Guías inteligentes del arrastre en curso. */
+  guides?: readonly Guide[];
+  /** Unidad de las longitudes mostradas al trazar paredes. */
+  measureUnit?: MeasureUnit;
   /** Devuelve el id del nodo final, para poder encadenar la siguiente pared. */
   onAddWall?: (x1: number, y1: number, x2: number, y2: number,
                snapStartId: string | null, snapEndId: string | null) => string | undefined;
@@ -122,6 +145,19 @@ interface EditorCanvasProps {
   onRegisterResetView?: (fn: () => void) => void;
   onRegisterFitView?: (fn: () => void) => void;
   /**
+   * Petición de enfoque: centra y acerca el elemento `id` y lo resalta unos
+   * segundos. `seq` distingue dos peticiones seguidas al mismo elemento.
+   */
+  focusRequest?: { id: string; seq: number } | null;
+  /**
+   * El ratón entra en un elemento (su id) o sale de todos (`null`). Se detecta
+   * por posición, no con eventos de cada elemento: así funciona también con
+   * los elementos inertes del visor y sin tocar los nodos.
+   */
+  onElementHover?: (id: string | null) => void;
+  /** Minimapa (opciones ya resueltas) o nada. */
+  minimap?: MinimapOptions;
+  /**
    * Cambia cuando cambia la disposición del editor (tamaño del contenedor,
    * modo compacto, panel abierto). Dispara el re-encuadre automático.
    */
@@ -130,7 +166,7 @@ interface EditorCanvasProps {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function EditorCanvas({
+function EditorCanvasImpl({
   floor,
   tool,
   gridSize,
@@ -157,7 +193,12 @@ export function EditorCanvas({
   onRotateElement,
   onRotateCommit,
   onDeleteElement,
+  onGroupTransform,
+  onGroupTransformCommit,
   onPlaceElement,
+  placePreview,
+  guides,
+  measureUnit,
   onAddWall,
   onDeleteWall,
   onViewerElementClick,
@@ -165,6 +206,9 @@ export function EditorCanvas({
   onRegisterZoomBy,
   onRegisterResetView,
   onRegisterFitView,
+  focusRequest,
+  onElementHover,
+  minimap,
   layoutSignal,
 }: EditorCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -182,7 +226,7 @@ export function EditorCanvas({
     handleWheel, handlePointerDown: handlePanPointerDown,
     handlePointerMove: handlePanPointerMove,
     handlePointerUp: handlePanPointerUp,
-    zoomBy, gesture, fitTo, resetView,
+    zoomBy, gesture, fitTo, resetView, setState: setPanZoom,
   } = usePanZoom(1, tool === 'PAN');
 
   const panZoomRef = useRef<PanZoomState>(panZoom);
@@ -190,6 +234,8 @@ export function EditorCanvas({
 
   // ── Lasso state ─────────────────────────────────────────────────────────────
   const [lasso, setLasso] = useState<LassoRect | null>(null);
+  // Punto del lienzo bajo el cursor con la herramienta Colocar (silueta).
+  const [placeHover, setPlaceHover] = useState<{ x: number; y: number } | null>(null);
   const lassoStart = useRef<{ cx: number; cy: number; additive: boolean } | null>(null);
 
   // ── Gesto de dos dedos (pinch-zoom + pan) ───────────────────────────────────
@@ -260,6 +306,10 @@ export function EditorCanvas({
   const floorRef = useRef(floor);
   floorRef.current = floor;
 
+  // Enfoque pedido ya al montar (al ir a un elemento de otra planta): se va
+  // directo a él, sin pintar antes la planta entera encuadrada.
+  const pendingFocus = useRef(focusRequest ?? null);
+
   // ¿El usuario ya movió la vista a mano? Mientras no lo haga, el encuadre se
   // mantiene automático al cambiar de tamaño el contenedor.
   const userAdjustedView = useRef(false);
@@ -267,16 +317,44 @@ export function EditorCanvas({
   /** Tamaño del viewport con el que se hizo el último encuadre automático. */
   const lastFitSize = useRef({ w: 0, h: 0 });
 
+  // Zoom que ven las etiquetas por CSS (`--vme-zoom`). Cambiarlo recalcula el
+  // estilo y la maquetación del texto de TODOS los elementos —con 2.000 eran
+  // ~45 ms por fotograma de rueda—, así que solo se actualiza cuando el zoom
+  // se detiene. Mientras dura el gesto, las etiquetas escalan con el dibujo.
+  const [labelZoom, setLabelZoom] = useState(panZoom.zoom);
+  // Los elementos no se montan hasta el primer encuadre: si se montasen con el
+  // zoom provisional (1) y luego se encuadrase, el mapa entero se pintaría dos
+  // veces al cargar —la segunda solo para quitar las etiquetas que no caben—.
+  const [viewReady, setViewReady] = useState(false);
+  useEffect(() => {
+    if (panZoom.zoom === labelZoom) return;
+    const t = setTimeout(() => setLabelZoom(panZoom.zoom), LABEL_ZOOM_SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [panZoom.zoom, labelZoom]);
+
   const fitView = useCallback(() => {
     const { w, h } = viewportSize();
-    if (w === 0 || h === 0) { resetView(); return; }
-    fitTo(floorBounds(floorRef.current), w, h);
-    lastFitSize.current = { w, h };
-    userAdjustedView.current = false;
+    // Un encuadre no es un gesto: las etiquetas se ajustan ya, sin esperar.
+    if (w === 0 || h === 0) {
+      resetView();
+      setLabelZoom(1);
+    } else {
+      const z = fitTo(floorBounds(floorRef.current), w, h);
+      if (z !== undefined) setLabelZoom(z);
+      lastFitSize.current = { w, h };
+      userAdjustedView.current = false;
+    }
+    setViewReady(true);
   }, [fitTo, resetView, viewportSize]);
 
   /** Marca la vista como ajustada manualmente (pan, zoom o gesto del usuario). */
   const markUserAdjusted = useCallback(() => { userAdjustedView.current = true; }, []);
+
+  const [minimapDragging, setMinimapDragging] = useState(false);
+  const handleMinimapPan = useCallback((panX: number, panY: number) => {
+    userAdjustedView.current = true;
+    setPanZoom(prev => ({ ...prev, panX, panY }));
+  }, [setPanZoom]);
 
   const zoomAtCenterManual = useCallback((factor: number) => {
     markUserAdjusted();
@@ -298,7 +376,7 @@ export function EditorCanvas({
   //
   // Se respeta el encuadre manual: si el usuario ya movió la vista, no se toca.
   useEffect(() => {
-    if (userAdjustedView.current) return;
+    if (userAdjustedView.current || pendingFocus.current) return;
     const { w, h } = viewportSize();
     if (w === 0 || h === 0) return;
     const { w: lw, h: lh } = lastFitSize.current;
@@ -315,6 +393,7 @@ export function EditorCanvas({
 
   useEffect(() => { onZoomChange?.(panZoom.zoom); }, [panZoom.zoom, onZoomChange]);
 
+
   // Encuadre inicial: la planta puede estar en cualquier coordenada, así que
   // un pan fijo de 80,80 dejaba mapas importados fuera de la pantalla.
   const didFit = useRef(false);
@@ -322,9 +401,69 @@ export function EditorCanvas({
     if (didFit.current) return;
     didFit.current = true;
     // Tras el primer layout, cuando el SVG ya tiene tamaño.
-    const raf = requestAnimationFrame(fitView);
+    const raf = requestAnimationFrame(() => { if (!pendingFocus.current) fitView(); });
     return () => cancelAnimationFrame(raf);
   }, [fitView]);
+
+  // ── Hover ───────────────────────────────────────────────────────────────────
+  const hoverIdRef = useRef<string | null>(null);
+  const isRoundType = useCallback(
+    (type: string) => elementTypeDefs.get(type)?.shape === 'circle',
+    [elementTypeDefs],
+  );
+  // Al desmontarse (cambio de planta) con un elemento bajo el ratón, se avisa
+  // de que ya no lo está.
+  const onHoverRef = useRef(onElementHover);
+  onHoverRef.current = onElementHover;
+  useEffect(() => () => {
+    if (hoverIdRef.current !== null) onHoverRef.current?.(null);
+  }, []);
+
+  // ── Enfoque de un elemento ──────────────────────────────────────────────────
+  // Elemento resaltado tras un enfoque (anillo que late ~2 s).
+  const [highlight, setHighlight] = useState<{ id: string; seq: number } | null>(null);
+
+  /**
+   * Centra el elemento con algo de contexto alrededor (unas seis veces su
+   * tamaño, como mínimo 240 unidades): encuadrar solo el elemento acercaba
+   * tanto que no se sabía dónde estaba.
+   */
+  const focusElement = useCallback((id: string, seq: number) => {
+    const el = floorRef.current.elements.find(e => e.id === id);
+    const { w, h } = viewportSize();
+    if (!el || w === 0 || h === 0) return false;
+    const f = elementFootprint(el);
+    const ctx = Math.max(Math.max(f.width, f.height) * 6, 240);
+    const z = fitTo(
+      { x: f.x + f.width / 2 - ctx / 2, y: f.y + f.height / 2 - ctx / 2, width: ctx, height: ctx },
+      w, h, 24,
+    );
+    if (z !== undefined) setLabelZoom(z);
+    userAdjustedView.current = true;
+    setViewReady(true);
+    setHighlight({ id, seq });
+    return true;
+  }, [fitTo, viewportSize]);
+
+  // Después del encuadre inicial (que también va en un fotograma): al cambiar
+  // de planta el lienzo se monta de nuevo y primero se encuadra la planta.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const raf = requestAnimationFrame(() => {
+      const ok = focusElement(focusRequest.id, focusRequest.seq);
+      // Si no se pudo (elemento inexistente o lienzo sin tamaño), el
+      // encuadre inicial que se saltó se hace ahora.
+      if (!ok && pendingFocus.current) fitView();
+      pendingFocus.current = null;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [focusRequest, focusElement, fitView]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const t = setTimeout(() => setHighlight(null), 2400);
+    return () => clearTimeout(t);
+  }, [highlight]);
 
   // ── Prevent passive wheel ───────────────────────────────────────────────────
   useEffect(() => {
@@ -422,10 +561,13 @@ export function EditorCanvas({
       } else {
         // Second click: complete the wall
         // Snapped node is always a valid existing point; free point is clamped to floor
-        const snapNode = findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
+        // Mayús: ángulo fijo a múltiplos de 45° (sin enganchar a nodos, que
+        // romperían el ángulo).
+        const snapNode = e.shiftKey ? null : findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
+        const target = e.shiftKey ? constrainAngle(wallDraw.startX, wallDraw.startY, cx, cy) : { x: cx, y: cy };
         const end = snapNode
           ? { x: snapNode.x, y: snapNode.y }
-          : clampToArea(cx, cy);
+          : clampToArea(target.x, target.y);
 
         // Ignore zero-length walls
         const dist = Math.hypot(end.x - wallDraw.startX, end.y - wallDraw.startY);
@@ -465,7 +607,7 @@ export function EditorCanvas({
       setLasso({ x: cx, y: cy, w: 0, h: 0 });
     }
   }, [handlePanPointerDown, tool, toCanvas, gridSize, snapEnabled,
-      wallDraw, floor, findSnapNode, clampToArea, onAddWall, onPlaceElement, beginPinch]);
+      wallDraw, floor, findSnapNode, clampToArea, onAddWall, onPlaceElement, beginPinch, markUserAdjusted]);
 
   const handleSvgPointerMove = useCallback((e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'touch' && touchPoints.current.has(e.pointerId)) {
@@ -487,12 +629,30 @@ export function EditorCanvas({
     handlePanPointerMove(e);
 
     const raw = toCanvas(e.clientX, e.clientY);
+
+    // Hover: solo con ratón/lápiz y sin botones pulsados (no durante un
+    // arrastre, un lazo o un pan).
+    if (onElementHover && e.pointerType !== 'touch') {
+      const hit = e.buttons === 0
+        ? elementAt(floorRef.current.elements, raw.x, raw.y, isRoundType)?.id ?? null
+        : hoverIdRef.current;
+      if (hit !== hoverIdRef.current) {
+        hoverIdRef.current = hit;
+        onElementHover(hit);
+      }
+    }
     const { x: cx, y: cy } = snapPoint(raw.x, raw.y, gridSize, snapEnabled);
 
+    if (tool === 'PLACE') {
+      if (e.pointerType !== 'touch') setPlaceHover(prev => (prev && prev.x === cx && prev.y === cy ? prev : { x: cx, y: cy }));
+      return;
+    }
+
     if (tool === 'WALL' && wallDraw) {
-      const snapNode = findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
+      const snapNode = e.shiftKey ? null : findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
+      const p = e.shiftKey ? constrainAngle(wallDraw.startX, wallDraw.startY, cx, cy) : { x: cx, y: cy };
       setWallDraw(prev => prev
-        ? { ...prev, previewX: cx, previewY: cy, snapEndNode: snapNode }
+        ? { ...prev, previewX: p.x, previewY: p.y, snapEndNode: snapNode }
         : null,
       );
       return;
@@ -504,7 +664,7 @@ export function EditorCanvas({
       setLasso({ x: lx, y: ly, w: Math.abs(cx - lassoStart.current.cx), h: Math.abs(cy - lassoStart.current.cy) });
     }
   }, [handlePanPointerMove, tool, toCanvas, gridSize, snapEnabled, wallDraw, findSnapNode,
-      readPinch, gesture]);
+      readPinch, gesture, onElementHover, isRoundType]);
 
   const handleSvgPointerUp = useCallback((e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'touch') touchPoints.current.delete(e.pointerId);
@@ -524,6 +684,8 @@ export function EditorCanvas({
       if (lasso.w > minSize || lasso.h > minSize) {
         const ids = floor.elements
           .filter(el => {
+            // Los bloqueados no entran en el lazo (sí con un clic).
+            if (el.locked) return false;
             // Se usa la huella real (con rotación) del elemento, no su caja sin
             // girar, para que el lazo atrape también los elementos rotados.
             const f = elementFootprint(el);
@@ -566,6 +728,17 @@ export function EditorCanvas({
 
   const { panX, panY, zoom } = panZoom;
 
+  // Recuadro de grupo: solo con dos o más seleccionados que EXISTAN en la
+  // planta (la selección puede ir un render por detrás de un deshacer) y en
+  // modo edición.
+  const groupMode = tool === 'SELECT' && !readOnly && !onViewerElementClick && selectedIds.size > 1;
+  const selectedElements = useMemo(
+    () => (groupMode ? floor.elements.filter(el => selectedIds.has(el.id) && !el.locked) : []),
+    [groupMode, floor.elements, selectedIds],
+  );
+  const showGroupBox = selectedElements.length > 1;
+  const highlightEl = highlight ? floor.elements.find(e => e.id === highlight.id) : undefined;
+
   // Preview wall path (while drawing)
   const previewPath = wallDraw && (() => {
     const ex = wallDraw.snapEndNode?.x ?? wallDraw.previewX;
@@ -575,6 +748,18 @@ export function EditorCanvas({
       ? wallSegmentPath(wallDraw.startX, wallDraw.startY, ex, ey, DEFAULT_THICKNESS, null, null)
       : null;
   })();
+
+  // Cota de la pared en trazado: longitud y ángulo, junto a su punto medio.
+  const previewMeasure = wallDraw && previewPath ? (() => {
+    const ex = wallDraw.snapEndNode?.x ?? wallDraw.previewX;
+    const ey = wallDraw.snapEndNode?.y ?? wallDraw.previewY;
+    const len = Math.hypot(ex - wallDraw.startX, ey - wallDraw.startY);
+    const text = `${formatLength(len, measureUnit)} · ${segmentAngle(wallDraw.startX, wallDraw.startY, ex, ey)}°`;
+    // Desplazada en perpendicular para no tapar la pared.
+    const nx = -(ey - wallDraw.startY) / len, ny = (ex - wallDraw.startX) / len;
+    const off = 18 / zoom;
+    return { x: (wallDraw.startX + ex) / 2 + nx * off, y: (wallDraw.startY + ey) / 2 + ny * off, text };
+  })() : null;
 
   return (
     <>
@@ -589,9 +774,35 @@ export function EditorCanvas({
       onPointerMove={handleSvgPointerMove}
       onPointerUp={handleSvgPointerUp}
       onPointerCancel={handleSvgPointerCancel}
+      onPointerLeave={() => {
+        setPlaceHover(null);
+        if (hoverIdRef.current !== null) { hoverIdRef.current = null; onElementHover?.(null); }
+      }}
       onContextMenu={handleContextMenu}
     >
-      <g transform={`translate(${panX}, ${panY}) scale(${zoom})`}>
+      {/* `--vme-zoom` permite a los elementos ajustar el texto al zoom por CSS,
+          sin re-renderizarse (ver `ElementNode` y `labelZoom`). */}
+      {/* Mientras dura un zoom, las etiquetas se retiran del árbol de
+          maquetación (display: none): Chrome rehace el texto SVG entero con
+          cada cambio de escala. Vuelven al detenerse el zoom. */}
+      <style>{`.${domUid}-zooming .vme-label{display:none}`
+        + `@keyframes ${domUid}-pulse{0%{opacity:1;stroke-width:3px}100%{opacity:0;stroke-width:12px}}`
+        + `.${domUid}-pulse{animation:${domUid}-pulse .8s ease-out 3}`
+        + `@media (prefers-reduced-motion:reduce){.${domUid}-pulse{animation:none}}`}</style>
+      <g
+        className={zoom !== labelZoom ? `${domUid}-zooming` : undefined}
+        transform={`translate(${panX}, ${panY}) scale(${zoom})`}
+        style={{
+          '--vme-zoom': labelZoom,
+          // Durante un pan el grupo va en su propia capa compuesta: el
+          // navegador desplaza la textura ya pintada en vez de volver a
+          // rasterizar el mapa en cada fotograma (con 2.000 elementos y
+          // etiquetas, de ~18 ms a ~1 ms de raster por fotograma). Solo
+          // durante el pan: con la capa activa, cada cambio de ESCALA la
+          // re-rasteriza entera y el zoom sale más caro.
+          willChange: isPanning || minimapDragging ? 'transform' : undefined,
+        } as CSSProperties}
+      >
         {/* Canvas background */}
         <rect
           x={-PLANE} y={-PLANE} width={PLANE * 2} height={PLANE * 2}
@@ -632,40 +843,90 @@ export function EditorCanvas({
           onDeleteWall={onDeleteWall}
         />
 
-        {/* Elements */}
-        {floor.elements.map(el => {
-          const typeDef = elementTypeDefs.get(el.type);
-          if (!typeDef) return null;
-          const status = statusMap?.get(el.id);
-          return (
-            <ElementNode
-              key={el.id}
-              element={el}
-              typeDef={typeDef}
-              isSelected={selectedIds.has(el.id)}
-              tool={tool}
-              zoom={zoom}
-              svgRef={svgRef}
-              panZoomRef={panZoomRef}
-              snapEnabled={snapEnabled}
-              gridSize={gridSize}
-              palette={palette}
-              coarse={coarse}
-              clickable={isClickable(el, typeDef)}
-              statusFill={status?.fill}
-              statusTooltip={status?.tooltip}
-              onSelect={onSelectElement}
-              onMove={onMoveElement}
-              onMoveCommit={onMoveCommit}
-              onResize={onResizeElement}
-              onResizeCommit={onResizeCommit}
-              onRotate={onRotateElement}
-              onRotateCommit={onRotateCommit}
-              onDelete={onDeleteElement}
-              onViewerClick={onViewerElementClick}
+        {/* Elements: capa memoizada, ajena a pan/zoom/lazo (ver ElementsLayer) */}
+        {viewReady && <ElementsLayer
+          elements={floor.elements}
+          elementTypeDefs={elementTypeDefs}
+          selectedIds={selectedIds}
+          tool={tool}
+          zoom={zoom}
+          labelZoom={labelZoom}
+          svgRef={svgRef}
+          panZoomRef={panZoomRef}
+          snapEnabled={snapEnabled}
+          gridSize={gridSize}
+          palette={palette}
+          coarse={coarse}
+          statusMap={statusMap}
+          onSelect={onSelectElement}
+          onMove={onMoveElement}
+          onMoveCommit={onMoveCommit}
+          onResize={onResizeElement}
+          onResizeCommit={onResizeCommit}
+          onRotate={onRotateElement}
+          onRotateCommit={onRotateCommit}
+          onDelete={onDeleteElement}
+          onViewerClick={onViewerElementClick}
+        />}
+
+        {/* Resaltado del elemento enfocado */}
+        {highlightEl && (
+          <g transform={`rotate(${highlightEl.rotation}, ${highlightEl.x + highlightEl.width / 2}, ${highlightEl.y + highlightEl.height / 2})`}
+             style={{ pointerEvents: 'none' }}>
+            <rect
+              data-vme-highlight={highlightEl.id}
+              key={highlight?.seq}
+              className={`${domUid}-pulse`}
+              x={highlightEl.x - 6 / zoom} y={highlightEl.y - 6 / zoom}
+              width={highlightEl.width + 12 / zoom} height={highlightEl.height + 12 / zoom}
+              rx={6 / zoom}
+              fill="none" stroke={palette.accent} strokeWidth={3}
+              vectorEffect="non-scaling-stroke"
             />
-          );
-        })}
+          </g>
+        )}
+
+        {/* Guías inteligentes del arrastre */}
+        {guides && guides.length > 0 && (
+          <g data-vme-guides="" stroke={palette.guide} strokeWidth={1 / zoom} style={{ pointerEvents: 'none' }}>
+            {guides.map(g => {
+              const ext = 8 / zoom;
+              return g.axis === 'x'
+                ? <line key={`x${g.pos}`} x1={g.pos} x2={g.pos} y1={g.from - ext} y2={g.to + ext} />
+                : <line key={`y${g.pos}`} y1={g.pos} y2={g.pos} x1={g.from - ext} x2={g.to + ext} />;
+            })}
+          </g>
+        )}
+
+        {/* Silueta del bloque a colocar */}
+        {tool === 'PLACE' && placeHover && placePreview && placePreview.length > 0 && (
+          <g
+            data-vme-place-preview=""
+            transform={`translate(${placeHover.x}, ${placeHover.y})`}
+            fill={palette.accent} fillOpacity={0.12}
+            stroke={palette.accent} strokeWidth={1 / zoom}
+            strokeDasharray={`${4 / zoom},${3 / zoom}`}
+            style={{ pointerEvents: 'none' }}
+          >
+            {placePreview.map(c => (
+              <rect key={`${c.row}-${c.col}`} x={c.x} y={c.y} width={c.width} height={c.height} rx={2} />
+            ))}
+          </g>
+        )}
+
+        {/* Recuadro de la selección múltiple (girar / escalar el grupo) */}
+        {showGroupBox && onGroupTransform && onGroupTransformCommit && (
+          <SelectionOverlay
+            elements={selectedElements}
+            zoom={zoom}
+            svgRef={svgRef}
+            panZoomRef={panZoomRef}
+            palette={palette}
+            coarse={coarse}
+            onTransform={onGroupTransform}
+            onTransformCommit={onGroupTransformCommit}
+          />
+        )}
 
         {/* Lasso rectangle */}
         {lasso && lasso.w > 0 && lasso.h > 0 && (
@@ -695,6 +956,22 @@ export function EditorCanvas({
                 style={{ pointerEvents: 'none' }}
               />
             )}
+            {previewMeasure && (
+              <g data-vme-wall-measure="" style={{ pointerEvents: 'none' }}
+                 transform={`translate(${previewMeasure.x}, ${previewMeasure.y}) scale(${1 / zoom})`}>
+                <rect
+                  x={-(previewMeasure.text.length * 3.4 + 6)} y={-9}
+                  width={previewMeasure.text.length * 6.8 + 12} height={18} rx={4}
+                  fill={palette.handleFill} stroke={palette.accent} strokeWidth={1}
+                />
+                <text
+                  textAnchor="middle" dominantBaseline="central"
+                  fill={palette.accent} style={{ fontSize: 11, fontWeight: 600, userSelect: 'none' }}
+                >
+                  {previewMeasure.text}
+                </text>
+              </g>
+            )}
             {/* Start node anchor */}
             <circle
               cx={wallDraw.startX} cy={wallDraw.startY}
@@ -716,6 +993,18 @@ export function EditorCanvas({
       </g>
     </svg>
 
+    {minimap && (
+      <Minimap
+        floor={floor}
+        palette={palette}
+        panZoom={panZoom}
+        svgRef={svgRef}
+        onPan={handleMinimapPan}
+        onDragChange={setMinimapDragging}
+        options={minimap}
+      />
+    )}
+
     {/* En táctil no hay clic derecho ni tecla Escape, así que el trazado de
         pared quedaría atrapado sin forma de cancelarlo. */}
     {wallDraw && coarse && (
@@ -735,3 +1024,9 @@ export function EditorCanvas({
     </>
   );
 }
+
+/**
+ * Memoizado: el editor se re-renderiza con cada paso de zoom (para el
+ * porcentaje de la barra) y eso no debe repintar el lienzo, que ya está al día.
+ */
+export const EditorCanvas = memo(EditorCanvasImpl);

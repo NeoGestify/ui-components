@@ -1,7 +1,8 @@
 import {
   useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { Portal } from '../../internal/Portal';
+import { useScrollLock } from '../../internal/useScrollLock';
 import { CalendarIcon, CloseIcon } from '../icons/icons';
 import { Calendar } from './Calendar';
 import { formatDate, toDate, toISODate, type DateRange } from './dateUtils';
@@ -160,13 +161,10 @@ export function DatePicker<M extends CalendarMode = 'single'>(props: DatePickerP
     };
   }, [open, setOpenState]);
 
-  // Bloquea el scroll del fondo mientras la hoja está abierta.
-  useEffect(() => {
-    if (!open || !isSheet) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
-  }, [open, isSheet]);
+  // Bloquea el scroll del fondo mientras la hoja está abierta. Con el
+  // contador compartido: dentro de un Modal (que también bloquea), cerrar la
+  // hoja no debe devolver el scroll a la página.
+  useScrollLock(open && isSheet);
 
   // ── Texto del campo y valor para formularios ──────────────────────────────
   const fmt = useCallback((d: Date) => formatDate(d, locale, displayFormat), [locale, displayFormat]);
@@ -300,7 +298,10 @@ export function DatePicker<M extends CalendarMode = 'single'>(props: DatePickerP
         </div>
       )}
 
-      {open && isSheet && typeof document !== 'undefined' && createPortal(
+      {/* `Portal` monta la hoja en la capa superior activa (el `<dialog>` de
+          un Modal o Drawer abierto) o en `body`: en `body`, dentro de un
+          Modal, quedaba detrás de él e inerte. */}
+      {open && isSheet && (<Portal>
         <div className="fixed inset-0 z-[60] flex items-end justify-center" style={motionStyle(animate)}>
           {/* Un <button> de verdad y no un <div> con `onClick`: así el velo
               también responde al teclado y se anuncia como lo que es. El texto
@@ -343,9 +344,8 @@ export function DatePicker<M extends CalendarMode = 'single'>(props: DatePickerP
               </button>
             </div>
           </div>
-        </div>,
-        document.body,
-      )}
+        </div>
+      </Portal>)}
     </div>
   );
 }

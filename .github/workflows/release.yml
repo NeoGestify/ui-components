@@ -1,0 +1,91 @@
+# Publica una release de GitHub cuando llega a `main` una versión nueva.
+#
+# - «Versión nueva» = la de package.json no tiene tag `v<versión>` todavía.
+#   Subir la versión en package.json (y su sección en CHANGELOG.md) y fusionar
+#   en main basta; un push que no la cambia no hace nada.
+# - Notas: la sección `## <versión>` de CHANGELOG.md (scripts/release-notes.mjs).
+#   Si no existe, la release no se publica.
+# - Adjuntos: el paquete tal como iría a npm (.tgz) y cada skill de
+#   `skills/` en su propio .zip (`<skill>-skill.zip`).
+# - También se puede lanzar a mano (Actions → Release → Run workflow).
+#
+# No publica en npm.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+      - CHANGELOG.md
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Versión y tag
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "La versión $version ya tiene tag: no hay nada que publicar."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Notas desde CHANGELOG.md
+        if: steps.version.outputs.exists == 'false'
+        run: node scripts/release-notes.mjs "${{ steps.version.outputs.version }}" > "$RUNNER_TEMP/notas.md"
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.version.outputs.exists == 'false'
+
+      - name: Dependencias
+        if: steps.version.outputs.exists == 'false'
+        run: bun install --frozen-lockfile
+
+      - name: Tipos, lint y pruebas
+        if: steps.version.outputs.exists == 'false'
+        run: bun run check
+
+      - name: Build y paquete
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          bun run build
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/assets"
+          mv "$RUNNER_TEMP"/*.tgz "$RUNNER_TEMP/assets/"
+          for dir in skills/*/; do
+            name=$(basename "$dir")
+            (cd skills && zip -qr "$RUNNER_TEMP/assets/$name-skill.zip" "$name")
+          done
+          ls -la "$RUNNER_TEMP/assets"
+
+      - name: Publicar la release
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          flags=""
+          case "$VERSION" in *-*) flags="--prerelease" ;; esac
+          gh release create "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notas.md" \
+            $flags \
+            "$RUNNER_TEMP"/assets/*

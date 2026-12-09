@@ -1,6 +1,8 @@
 // El ciclo types <-> theme es solo de tipos: TypeScript lo resuelve y no
 // queda nada de él en el bundle.
 import type { VenuePaletteOverride } from './theme';
+import type { MeasureUnit } from './utils/measure';
+import type { ExportImageOptions } from './utils/exportImage';
 
 // ─── Domain primitives ───────────────────────────────────────────────────────
 
@@ -52,6 +54,13 @@ export interface MapElement {
    * `false`.
    */
   clickable?: boolean;
+  /**
+   * Bloqueado en el editor: se puede seleccionar con un clic (para
+   * desbloquearlo o editar sus campos en el panel), pero no se arrastra, gira
+   * ni redimensiona en el lienzo, no se borra y no entra en el lazo ni en
+   * «Seleccionar todo». No afecta al visor.
+   */
+  locked?: boolean;
   metadata?: Record<string, unknown>;
 }
 
@@ -180,10 +189,70 @@ export type ElementLibrary = Record<string, ElementGroup>;
 
 // ─── Viewer status ────────────────────────────────────────────────────────────
 
+/** Estados incluidos, con color y etiqueta por defecto. */
+export type BuiltInStatus = 'free' | 'occupied' | 'reserved' | 'disabled';
+
 export interface ElementStatus {
   elementId: string;
-  status: 'free' | 'occupied' | 'reserved' | 'disabled';
+  /**
+   * Uno de los estados incluidos o uno propio (p. ej. `'vip'`). El color sale
+   * de `palette.<tema>.statusColors[status]`; uno propio sin color en la
+   * paleta conserva el color del tipo.
+   */
+  status: BuiltInStatus | (string & Record<never, never>);
   tooltip?: string;
+}
+
+/** Leyenda de estados sobre el lienzo. */
+export interface StatusLegendOptions {
+  /** Etiqueta de cada estado (por defecto: Libre, Ocupado, Reservado, No disponible). */
+  labels?: Record<string, string>;
+  /** Esquina del lienzo (por defecto abajo a la izquierda). */
+  position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  /** Mostrar cuántos elementos de la planta hay en cada estado (por defecto sí). */
+  counts?: boolean;
+}
+
+/** Minimapa sobre el lienzo. */
+export interface MinimapOptions {
+  /** Esquina del lienzo (por defecto abajo a la derecha). */
+  position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  /** Tamaño máximo en píxeles (por defecto 180 × 130; se conserva la proporción). */
+  width?: number;
+  height?: number;
+  /** Empieza plegado (solo el botón para abrirlo). */
+  collapsed?: boolean;
+}
+
+// ─── API por ref ──────────────────────────────────────────────────────────────
+
+/**
+ * Métodos del editor y del visor accesibles con `ref`:
+ *
+ * ```tsx
+ * const mapa = useRef<VenueMapHandle>(null);
+ * <VenueMapViewer ref={mapa} … />
+ * mapa.current?.zoomTo('mesa-12');
+ * ```
+ */
+export interface VenueMapHandle {
+  /** Encuadra la planta activa. */
+  fitView(): void;
+  /** Va a la planta del elemento, lo centra y lo resalta. `false` si no existe. */
+  zoomTo(elementId: string): boolean;
+  /** Acerca (`> 1`) o aleja (`< 1`) la vista, centrada. */
+  zoomBy(factor: number): void;
+  /** El mapa tal como está ahora (incluye un gesto en curso). */
+  getMap(): VenueMap;
+  getActiveFloorId(): string;
+  /** Cambia de planta. `false` si no existe. */
+  setActiveFloor(floorId: string): boolean;
+  undo(): void;
+  redo(): void;
+  /** La planta (activa o `floorId`) como SVG independiente, sin nada de la edición. */
+  exportSvg(options?: ExportImageOptions): string;
+  /** La planta como PNG (por defecto a 2 px por unidad, como máximo 8192 px de lado). */
+  exportPng(options?: ExportImageOptions): Promise<Blob>;
 }
 
 // ─── Editor props ─────────────────────────────────────────────────────────────
@@ -227,8 +296,25 @@ export interface VenueMapEditorProps {
    * `onChange` are detected and ignored).
    */
   initialMap?: VenueMap;
-  /** Called every time the internal map state changes. */
+  /**
+   * Se llama cada vez que cambia el mapa interno, **incluido cada fotograma de
+   * un arrastre** (mover, girar o redimensionar un elemento, mover la planta).
+   * Sirve para reflejar el mapa en vivo; para guardarlo usa `onCommit`.
+   */
   onChange?: (map: VenueMap) => void;
+  /**
+   * Se llama solo con cambios **confirmados**: al soltar un arrastre, al
+   * colocar, borrar o editar algo, al deshacer o rehacer. Nunca a mitad de un
+   * gesto, ni al montar, ni cuando el mapa llega por `initialMap`.
+   *
+   * Es el sitio para guardar el mapa (API, `localStorage`): `onChange` se
+   * dispara unas 60 veces por segundo mientras se arrastra.
+   *
+   * ```tsx
+   * <VenueMapEditor initialMap={map} onCommit={m => api.saveMap(m)} />
+   * ```
+   */
+  onCommit?: (map: VenueMap) => void;
   width?: string | number;
   height?: string | number;
   gridSize?: number;
@@ -238,7 +324,36 @@ export interface VenueMapEditorProps {
   /** Viewer-only mode: pan and zoom are allowed but nothing can be edited. */
   fixed?: boolean;
   elementStatus?: ElementStatus[];
+  /**
+   * Muestra una leyenda con los estados presentes en la planta activa, su
+   * color y cuántos elementos hay en cada uno. `true` para la leyenda por
+   * defecto, o un objeto para cambiar etiquetas, posición o recuentos.
+   */
+  statusLegend?: boolean | StatusLegendOptions;
+  /**
+   * Minimapa: la planta entera con el recuadro de lo que se ve; clic o
+   * arrastre para mover la vista. `true` con las opciones por defecto.
+   */
+  minimap?: boolean | MinimapOptions;
+  /**
+   * Enfoca un elemento: cambia a su planta, lo centra con algo de contexto y
+   * lo resalta unos segundos. En el editor, además, lo selecciona. Se aplica
+   * cada vez que cambia (p. ej. el asiento elegido en una lista externa).
+   */
+  focusElementId?: string | null;
+  /**
+   * Buscador de elementos (por etiqueta o tipo, en todas las plantas) junto a
+   * las pestañas; se abre también con Ctrl+F. Por defecto activo en el
+   * editor y desactivado en el visor.
+   */
+  searchable?: boolean;
   onElementClick?: (element: MapElement) => void;
+  /**
+   * El ratón entra en un elemento (o sale de todos: `null`). Funciona en el
+   * editor y en el visor, con cualquier elemento (también los no
+   * `clickable`); no se dispara con el dedo ni mientras se arrastra.
+   */
+  onElementHover?: (element: MapElement | null) => void;
   /**
    * Per-type click handlers active in viewer/fixed mode.
    * Keys are element type IDs (e.g. `'TABLE_ROUND'`).
@@ -292,6 +407,19 @@ export interface VenueMapEditorProps {
    * los elementos pueden solaparse entre sí.
    */
   containment?: 'full' | 'center' | 'none';
+  /**
+   * Guías inteligentes al arrastrar (por defecto `true`): los bordes y el
+   * centro de lo que se mueve se enganchan a los de los demás elementos y del
+   * suelo cuando están a menos de 6 px de pantalla, y se dibuja la guía.
+   * Mantener `Alt` pulsado durante el arrastre las desactiva en el momento.
+   */
+  smartGuides?: boolean;
+  /**
+   * Unidad para mostrar longitudes (al trazar paredes y en el panel de pared).
+   * Por ejemplo `{ unitsPer: 50, suffix: 'm' }`: 50 unidades del lienzo = 1 m.
+   * Sin ella, las longitudes se muestran en unidades del lienzo.
+   */
+  measureUnit?: MeasureUnit;
 }
 
 export type VenueMapViewerProps = VenueMapEditorProps;

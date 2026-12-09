@@ -694,6 +694,236 @@ export function IconLayers({ className }: Props) {
     );
 }
 
+/** Copiar: dos hojas superpuestas. */
+export function IconCopy({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="12" height="12" rx="2" strokeWidth={2} />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+        </svg>
+    );
+}
+
+/** Pegar: portapapeles con una hoja. */
+export function IconPaste({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h4" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 4h2a2 2 0 0 1 2 2v3" />
+            <rect x="9" y="2.5" width="6" height="3.5" rx="1" strokeWidth={2} />
+            <rect x="13" y="11" width="8" height="10" rx="1.5" strokeWidth={2} />
+        </svg>
+    );
+}
+
+/** Alinear a la izquierda. */
+export function IconAlignLeft({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4 3v18" />
+            <rect x="7" y="6" width="12" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="7" y="14" width="7" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Centrar en horizontal. */
+export function IconAlignCenterX({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 3v18" />
+            <rect x="5" y="6" width="14" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="8" y="14" width="8" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Alinear a la derecha. */
+export function IconAlignRight({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M20 3v18" />
+            <rect x="5" y="6" width="12" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="10" y="14" width="7" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Alinear arriba. */
+export function IconAlignTop({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 4h18" />
+            <rect x="6" y="7" width="4" height="12" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="14" y="7" width="4" height="7" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Centrar en vertical. */
+export function IconAlignMiddle({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 12h18" />
+            <rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="14" y="8" width="4" height="8" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Alinear abajo. */
+export function IconAlignBottom({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 20h18" />
+            <rect x="6" y="5" width="4" height="12" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="14" y="10" width="4" height="7" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Distribuir en horizontal (huecos iguales). */
+export function IconDistributeX({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 3v18M21 3v18" />
+            <rect x="6" y="7" width="4" height="10" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="14" y="7" width="4" height="10" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Distribuir en vertical (huecos iguales). */
+export function IconDistributeY({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 3h18M3 21h18" />
+            <rect x="7" y="6" width="10" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+            <rect x="7" y="14" width="10" height="4" rx="1.5" fill="currentColor" fillOpacity={0.25} />
+        </svg>
+    );
+}
+
+/** Traer al frente. */
+export function IconBringFront({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="11" height="11" rx="2" />
+            <rect x="10" y="10" width="11" height="11" rx="2" fill="currentColor" />
+        </svg>
+    );
+}
+
+/** Traer adelante (una posición). */
+export function IconBringForward({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="11" height="11" rx="2" />
+            <rect x="10" y="10" width="11" height="11" rx="2" fill="currentColor" fillOpacity={0.35} />
+        </svg>
+    );
+}
+
+/** Enviar atrás (una posición). */
+export function IconSendBackward({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="11" height="11" rx="2" fill="currentColor" fillOpacity={0.35} />
+            <rect x="10" y="10" width="11" height="11" rx="2" />
+        </svg>
+    );
+}
+
+/** Enviar al fondo. */
+export function IconSendBack({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="11" height="11" rx="2" fill="currentColor" />
+            <rect x="10" y="10" width="11" height="11" rx="2" fill="none" />
+        </svg>
+    );
+}
+
+/** Lápiz (editar un texto). */
+export function IconPencil({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z" />
+            <path d="M14.5 5.5l3 3" />
+        </svg>
+    );
+}
+
+/** Candado cerrado (elemento bloqueado). */
+export function IconLock({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+    );
+}
+
+/** Candado abierto (desbloquear). */
+export function IconUnlock({ className }: Props) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 7.75-1.4" />
+        </svg>
+    );
+}
+
+/** Minimapa: un plano con el recuadro de la vista. */
+export function IconMinimap({ className }: Props) {
+    return (
+        <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+            <rect x="7" y="7" width="5.5" height="4.5" rx=".5" fill="currentColor" fillOpacity=".25" />
+        </svg>
+    );
+}
+
+/** Imagen (exportar el plano como PNG). */
+export function IconImage({ className }: Props) {
+    return (
+        <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+            <circle cx="5.5" cy="6" r="1.2" fill="currentColor" stroke="none" />
+            <path d="M2 12l4-4 3 3 2-2 3.5 3.5" />
+        </svg>
+    );
+}
+
+/** Vector: curva con sus nodos (exportar el plano como SVG). */
+export function IconVector({ className }: Props) {
+    return (
+        <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
+            <path d="M3 12.5C3 7 7 3.5 13 3.5" />
+            <rect x="1.5" y="11" width="3" height="3" rx=".5" fill="currentColor" stroke="none" />
+            <rect x="11.5" y="2" width="3" height="3" rx=".5" fill="currentColor" stroke="none" />
+            <path d="M3 12.5V7.5M13 3.5H8" strokeDasharray="1.5 1.5" />
+        </svg>
+    );
+}
+
+/** Bloque de filas × columnas (colocar varios elementos de un clic). */
+export function IconGridBlock({ className }: Props) {
+    return (
+        <svg viewBox="0 0 16 16" className={className} fill="currentColor">
+            <rect x="1" y="1" width="4" height="4" rx="1" />
+            <rect x="6" y="1" width="4" height="4" rx="1" />
+            <rect x="11" y="1" width="4" height="4" rx="1" />
+            <rect x="1" y="6" width="4" height="4" rx="1" />
+            <rect x="6" y="6" width="4" height="4" rx="1" />
+            <rect x="11" y="6" width="4" height="4" rx="1" />
+            <rect x="1" y="11" width="4" height="4" rx="1" opacity=".45" />
+            <rect x="6" y="11" width="4" height="4" rx="1" opacity=".45" />
+            <rect x="11" y="11" width="4" height="4" rx="1" opacity=".45" />
+        </svg>
+    );
+}
+
 export function ChevronDownIcon({ className }: Props) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24">
@@ -763,7 +993,7 @@ export function QRIcon({ className }: Props) {
     )
 }
 
-export function ClaudeIcon({ className }: { className: string }) {
+export function ClaudeIcon({ className }: Props) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24">
             <path d="M0 0h24v24H0z" fill="none" />
@@ -773,13 +1003,13 @@ export function ClaudeIcon({ className }: { className: string }) {
     );
 }
 
-export function GeminiIcon({ className }: { className: string }) {
+export function GeminiIcon({ className }: Props) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 32 32"><path fill="none" d="M0 0h32v32H0z" /><defs><path id="SVG8iAahc8M" fill="#fff" d="M57.067 28.61q-7.396-3.184-12.945-8.732-5.547-5.546-8.732-12.944a38.4 38.4 0 0 1-1.97-5.824A1.464 1.464 0 0 0 32 .001c-.671 0-1.255.458-1.419 1.11a38.4 38.4 0 0 1-1.971 5.823q-3.186 7.397-8.732 12.944-5.548 5.548-12.945 8.732a38.4 38.4 0 0 1-5.824 1.972A1.464 1.464 0 0 0 0 32c0 .67.458 1.255 1.11 1.418a38.4 38.4 0 0 1 5.823 1.972q7.396 3.184 12.945 8.732 5.55 5.546 8.732 12.944a38.4 38.4 0 0 1 1.971 5.824c.164.65.749 1.11 1.419 1.11s1.255-.458 1.419-1.11a38.4 38.4 0 0 1 1.971-5.823q3.185-7.395 8.732-12.944 5.548-5.548 12.945-8.732a38.4 38.4 0 0 1 5.824-1.972A1.464 1.464 0 0 0 64 32.001c0-.672-.458-1.255-1.11-1.42a38.4 38.4 0 0 1-5.823-1.97" /></defs><g fill="none"><g mask="url(#SVGrwDDMAfw)" transform="translate(2 2)scale(.4375)"><use href="#SVG8iAahc8M" /><g filter="url(#SVG4022te6D)"><ellipse cx="14.208" cy="16.716" fill="#ffe432" rx="14.208" ry="16.716" transform="rotate(19.552 -43.96 -16.268)" /></g><g filter="url(#SVGfWehPcwe)"><ellipse cx="27.054" cy="2.551" fill="#fc413d" rx="18.394" ry="18.799" /></g><g filter="url(#SVGOVrG7dor)"><ellipse cx="19.224" cy="24.904" fill="#00b95c" rx="19.224" ry="24.904" transform="rotate(-2.799 667.58 51.694)" /></g><g filter="url(#SVGOVrG7dor)"><ellipse cx="18.843" cy="20.744" fill="#00b95c" rx="18.843" ry="20.744" transform="rotate(-31.317 81.174 36.482)" /></g><g filter="url(#SVGZfuD4bKL)"><ellipse cx="66.462" cy="24.977" fill="#3186ff" rx="18.093" ry="17.423" /></g><g filter="url(#SVGZWZ8re1E)"><ellipse cx="20.929" cy="22.075" fill="#fbbc04" rx="20.929" ry="22.075" transform="rotate(37.251 9.618 -7.898)" /></g><g filter="url(#SVG5frwbcHz)"><ellipse cx="24.131" cy="22.292" fill="#3186ff" rx="24.131" ry="22.292" transform="rotate(34.51 19.317 63.957)" /></g><g filter="url(#SVGQLeO6cNv)"><path fill="#749bff" d="M54.226-2.304c2.794 3.799-.797 11.184-8.02 16.497-7.222 5.312-15.342 6.539-18.136 2.74S28.866 5.75 36.09.436c7.223-5.312 15.343-6.539 18.136-2.74" /></g><g filter="url(#SVG0Tg9pchZ)"><ellipse cx="27.585" cy="17.148" fill="#fc413d" rx="27.585" ry="17.148" transform="rotate(-42.847 5.973 20.37)" /></g><g filter="url(#SVG2faIRbvE)"><ellipse cx="14.782" cy="8.596" fill="#ffee48" rx="14.782" ry="8.596" transform="rotate(35.592 -44.338 25.191)" /></g></g><defs><filter id="SVG4022te6D" width="38.868" height="42.756" x="-19.618" y="12.903" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="2.46" /></filter><filter id="SVGfWehPcwe" width="84.353" height="85.162" x="-15.122" y="-40.03" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="11.891" /></filter><filter id="SVGOVrG7dor" width="78.916" height="90.22" x="-20.768" y="11.483" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="10.109" /></filter><filter id="SVGZfuD4bKL" width="74.611" height="73.27" x="29.156" y="-11.658" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="9.606" /></filter><filter id="SVGZWZ8re1E" width="77.538" height="78.151" x="-38.291" y="-16.269" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="8.706" /></filter><filter id="SVG5frwbcHz" width="78.218" height="76.898" x="7.78" y="-6.098" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="7.775" /></filter><filter id="SVGQLeO6cNv" width="55.879" height="51.479" x="13.208" y="-18.425" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="6.957" /></filter><filter id="SVG0Tg9pchZ" width="70.203" height="68.674" x="-15.474" y="-31.027" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="5.876" /></filter><filter id="SVG2faIRbvE" width="55.137" height="51.261" x="-14.173" y="20.474" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="7.273" /></filter><mask id="SVGrwDDMAfw" width="64" height="64" x="0" y="0" maskUnits="userSpaceOnUse"><use href="#SVG8iAahc8M" /></mask></defs></g></svg>
     );
 }
 
-export function OpenAIIcon({ className }: { className: string }) {
+export function OpenAIIcon({ className }: Props) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24">
             <path d="M0 0h24v24H0z" fill="none" />
@@ -789,7 +1019,7 @@ export function OpenAIIcon({ className }: { className: string }) {
     );
 }
 
-export function AnthropicIcon({ className }: { className: string }) {
+export function AnthropicIcon({ className }: Props) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24">
             <path d="M0 0h24v24H0z" fill="none" />
@@ -798,7 +1028,7 @@ export function AnthropicIcon({ className }: { className: string }) {
     );
 }
 
-export function bashIcon({ className }: { className: string }) {
+export function BashIcon({ className }: Props) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24">
             <path d="M0 0h24v24H0z" fill="none" />
@@ -810,7 +1040,13 @@ export function bashIcon({ className }: { className: string }) {
     );
 }
 
-export function GoogleIcon({ className }: { className: string }) {
+/**
+ * @deprecated Usa `BashIcon`. En minúscula, JSX lo toma por una etiqueta HTML
+ * (`<bashIcon />` no pinta nada); se mantiene para no romper importaciones.
+ */
+export const bashIcon = BashIcon;
+
+export function GoogleIcon({ className }: Props) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 16 16">
             <path d="M0 0h16v16H0z" fill="none" />

@@ -5,9 +5,9 @@ import {
   Progress, Skeleton, Switch, Tabs, Tooltip,
 } from 'neogestify-ui-components';
 import type { NuiColors, VenuePaletteOverride } from 'neogestify-ui-components';
-import type { DomainConfig, DateRange } from 'neogestify-ui-components';
+import type { DomainConfig, DateRange, VenueMapHandle } from 'neogestify-ui-components';
 import { ToastProvider } from 'neogestify-ui-components';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, Profiler } from 'react';
 import { Flotantes } from './demos/Flotantes';
 import { Controles } from './demos/Controles';
 import { Datos } from './demos/Datos';
@@ -15,6 +15,8 @@ import { Movimiento } from './demos/Movimiento';
 import { Formularios } from './demos/Formularios';
 import { Tablas } from './demos/Tablas';
 import { Estructura } from './demos/Estructura';
+import { ContadorRenders, registrarCommit, mapaDePrueba } from './demos/ContadorRenders';
+import { EstadosLeyenda } from './demos/EstadosLeyenda';
 
 // ─── Demo «elemento clickeable» ────────────────────────────────────────────────
 // El tipo INFO trae `clickable: true` por defecto: en el visor responde al clic;
@@ -77,6 +79,14 @@ const PRESETS: Preset[] = [
   },
 ];
 
+/** Descarga un Blob como archivo (para las pruebas de exportación). */
+function descargar(blob: Blob, nombre: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function App() {
   const [showModal, setShowModal] = useState(false);
   const [tema, setTema] = useState<string>('Indigo');
@@ -89,6 +99,10 @@ function App() {
   const [dias, setDias] = useState<Date[]>([]);
   const [rango, setRango] = useState<DateRange>({ start: null, end: null });
   const [lastMap, setLastMap] = useState<VenueMap | null>(null);
+  const [mapaEditor, setMapaEditor] = useState<VenueMap | undefined>(undefined);
+  const editorRef = useRef<VenueMapHandle>(null);
+  // Solo para pruebas desde la consola: `window.__vmeEditor.current.exportSvg()`.
+  useEffect(() => { (window as unknown as { __vmeEditor: typeof editorRef }).__vmeEditor = editorRef; }, []);
   const [inputValue, setInputValue] = useState('');
   const [selectValue, setSelectValue] = useState('');
   const [readOnly, setReadOnly] = useState(false);
@@ -784,16 +798,44 @@ function App() {
             >
               Read Only
             </Button>
+            <Button variant="secondary" onClick={() => setMapaEditor(mapaDePrueba('DECOR'))}>
+              Cargar 300 elementos
+            </Button>
+            <Button variant="secondary" onClick={() => setMapaEditor(mapaDePrueba('DECOR', 40, 50))}>
+              Cargar 2.000 elementos
+            </Button>
+          </div>
+          {/* API por ref (VenueMapHandle) */}
+          <div className="flex flex-wrap gap-2 mb-3" aria-label="API por ref">
+            <Button variant="secondary" onClick={() => editorRef.current?.fitView()}>ref.fitView()</Button>
+            <Button variant="secondary" onClick={() => editorRef.current?.zoomTo('silla-2-4')}>ref.zoomTo(C5)</Button>
+            <Button variant="secondary" onClick={() => {
+              const svg = editorRef.current?.exportSvg();
+              if (svg) descargar(new Blob([svg], { type: 'image/svg+xml' }), 'plano.svg');
+            }}>ref.exportSvg()</Button>
+            <Button variant="secondary" onClick={async () => {
+              const png = await editorRef.current?.exportPng();
+              if (png) descargar(png, 'plano.png');
+            }}>ref.exportPng()</Button>
           </div>
 
-          <VenueMapEditor
-            palette={preset.palette}
-            height="520px"
-            readOnly={readOnly}
-            containment="full"
-            domainConfigs={[clickDemoConfig]}
-            onChange={setLastMap}
-          />
+          <ContadorRenders />
+
+          <Profiler id="venue-map-editor" onRender={registrarCommit}>
+            <VenueMapEditor
+              ref={editorRef}
+              palette={preset.palette}
+              minimap
+              height="520px"
+              readOnly={readOnly}
+              containment="full"
+              domainConfigs={[clickDemoConfig]}
+              initialMap={mapaEditor}
+              // `onCommit` y no `onChange`: este reescribe el estado de App en
+              // cada fotograma de un arrastre y repintaría toda la página.
+              onCommit={setLastMap}
+            />
+          </Profiler>
 
           {lastMap && (
             <details className="mt-4">
@@ -805,6 +847,18 @@ function App() {
               </pre>
             </details>
           )}
+        </section>
+
+        {/* Estados con colores de la paleta y leyenda */}
+        <section className="mb-8 sm:mb-12 bg-white dark:bg-gray-800 rounded-lg shadow-lg p-4 sm:p-6">
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-2">
+            Estados y leyenda (visor)
+          </h2>
+          <p className="text-gray-500 dark:text-gray-400 text-sm mb-4">
+            Los colores salen de <code>palette.statusColors</code>; «vip» es un estado
+            propio con su color y su etiqueta. La leyenda cuenta los de la planta.
+          </p>
+          <EstadosLeyenda />
         </section>
 
         {/* Clickable element demo */}

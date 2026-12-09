@@ -22,6 +22,8 @@ interface FloorTabsProps {
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onReorder: (id: string, direction: 'left' | 'right') => void;
+  /** Clases extra para la barra (se combinan con las suyas). */
+  className?: string;
 }
 
 export function FloorTabs({
@@ -33,6 +35,7 @@ export function FloorTabs({
   onRename,
   onDelete,
   onReorder,
+  className,
 }: FloorTabsProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
@@ -106,7 +109,7 @@ export function FloorTabs({
     <div
       role="tablist"
       aria-label="Plantas"
-      className={`flex items-center gap-1 px-2 py-1 border-b ${border.subtle} ${bg.surfaceMuted} text-xs overflow-x-auto shrink-0`}
+      className={cn(`flex items-center gap-1 px-2 py-1 border-b ${border.subtle} ${bg.surfaceMuted} text-xs overflow-x-auto shrink-0`, className)}
     >
       {sorted.map(floor => {
         const isActive = floor.id === activeFloorId;

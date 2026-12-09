@@ -33,6 +33,19 @@ function normalizeAngle(deg: number): number {
   return ((deg % 360) + 360) % 360;
 }
 
+/**
+ * Longitud de `px` píxeles de PANTALLA, sea cual sea el zoom. El lienzo fija
+ * `--vme-zoom` en el grupo que escala: así el texto de los elementos no
+ * seleccionados se ajusta al zoom sin re-renderizar React. (En SVG, `px` en
+ * CSS son unidades de usuario del sistema local.)
+ *
+ * Cambiar la variable obliga a recalcular el estilo de todos los elementos,
+ * así que el lienzo solo la actualiza cuando el zoom se detiene. Los bordes no
+ * la usan: van con `vector-effect: non-scaling-stroke`, que el navegador
+ * resuelve al pintar, sin recalcular nada.
+ */
+const screenPx = (px: number) => `calc(${px}px / var(--vme-zoom, 1))`;
+
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface ElementNodeProps {
@@ -40,6 +53,13 @@ interface ElementNodeProps {
   typeDef: ElementTypeDef;
   isSelected: boolean;
   tool: ToolMode;
+  /**
+   * Zoom del lienzo. Solo lo usan los controles de selección (tiradores, mango
+   * de giro), que necesitan coordenadas numéricas. El lienzo pasa el zoom real
+   * únicamente al elemento seleccionado y `1` al resto, de modo que hacer zoom
+   * no re-renderiza los demás `ElementNode` (memoizados); sus trazos y texto se
+   * escalan por CSS con `--vme-zoom`.
+   */
   zoom: number;
   svgRef: RefObject<SVGSVGElement | null>;
   panZoomRef: { current: PanZoomState };
@@ -50,6 +70,16 @@ interface ElementNodeProps {
   coarse?: boolean;
   statusFill?: string;
   statusTooltip?: string;
+  /**
+   * Si se pinta la etiqueta. El lienzo la oculta cuando el elemento es
+   * demasiado pequeño en pantalla para que se lea (ver `ElementsLayer`).
+   */
+  showLabel?: boolean;
+  /**
+   * Si el elemento seleccionado muestra sus propios tiradores. Con varios
+   * seleccionados se ocultan: los sustituye el recuadro del grupo.
+   */
+  showHandles?: boolean;
   /**
    * Valor efectivo de `clickable` del elemento. En modo visor solo estos
    * disparan `onViewerClick`; en edición quedan bloqueados (no se mueven ni
@@ -85,6 +115,8 @@ function ElementNodeImpl({
   coarse = false,
   statusFill,
   statusTooltip,
+  showLabel = true,
+  showHandles = true,
   clickable = false,
   onSelect,
   onMove,
@@ -100,23 +132,39 @@ function ElementNodeImpl({
   const cx = x + w / 2;
   const cy = y + h / 2;
 
+  // Solo para los controles de selección (ver la prop `zoom`).
   const sw = 1.5 / zoom;
   // El handle se dibuja algo mayor con el dedo, pero sobre todo se le añade una
   // zona de impacto invisible: 14 px es cómodo con ratón e inservible al tacto.
   const hs = (coarse ? 10 : 7) / zoom;   // handle half-size (visual)
   const grab = (coarse ? 22 : 9) / zoom; // half-size de la zona de impacto
   const rotOffset = (coarse ? 34 : 22) / zoom;  // rotate handle distance above bbox
-  const fontSize = Math.max(9 / zoom, Math.min(13 / zoom, h * 0.35));
+  // Entre 9 y 13 px de pantalla, y nunca más del 35 % del alto del elemento.
+  const fontSize = `clamp(${screenPx(9)}, ${h * 0.35}px, ${screenPx(13)})`;
+  // Trazo del contorno, en píxeles de pantalla (más grueso si está seleccionado).
+  const outlinePx = isSelected ? 2.25 : 1.5;
 
   // El lienzo está en modo visor cuando recibe un manejador de clic de visor.
   // En edición, un elemento `clickable` se edita como cualquier otro; el flag
   // solo cambia el comportamiento en el visor.
   const viewerMode = !!onViewerClick;
+  const locked = element.locked === true;
   const isInteractive = tool === 'SELECT' && !viewerMode;
 
   /** Marca un arrastre recién terminado para que el `click` posterior no
    *  reinterprete el gesto como una selección (y, con Ctrl, deseleccione). */
   const justDragged = useRef(false);
+  /**
+   * Marca el fin de un arrastre solo hasta el `click` que pueda seguirle, que
+   * el navegador emite en la misma tarea que el `pointerup`. Si el puntero se
+   * soltó fuera del elemento, ese `click` no llega aquí: antes la marca se
+   * quedaba puesta y se tragaba el siguiente clic de verdad (por ejemplo, un
+   * Ctrl+clic para añadirlo a la selección).
+   */
+  const markDragged = useCallback(() => {
+    justDragged.current = true;
+    setTimeout(() => { justDragged.current = false; }, 0);
+  }, []);
 
   // ── Move drag ───────────────────────────────────────────────────────────────
   const startPos = useRef({ elX: 0, elY: 0, mouseX: 0, mouseY: 0 });
@@ -138,7 +186,7 @@ function ElementNodeImpl({
       // Un clic sin desplazamiento no debe ensuciar el historial con un
       // estado idéntico al anterior.
       if (!moved) return;
-      justDragged.current = true;
+      markDragged();
       onMoveCommit(id, lastMovePos.current.x, lastMovePos.current.y);
     },
   });
@@ -188,7 +236,7 @@ function ElementNodeImpl({
     onDragEnd: (_x, _y, moved) => {
       activeHandle.current = null;
       if (!moved) return;
-      justDragged.current = true;
+      markDragged();
       const { x: rx, y: ry, w: rw, h: rh } = lastResizeGeom.current;
       onResizeCommit(id, rx, ry, rw, rh);
     },
@@ -246,7 +294,7 @@ function ElementNodeImpl({
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
         if (!moved) return;
-        justDragged.current = true;
+        markDragged();
         onRotateCommit(id, currentRot);
       };
 
@@ -254,7 +302,7 @@ function ElementNodeImpl({
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onUp);
     },
-    [id, cx, cy, element.rotation, panZoomRef, svgRef, onRotate, onRotateCommit],
+    [id, cx, cy, element.rotation, panZoomRef, svgRef, onRotate, onRotateCommit, markDragged],
   );
 
   // ── Body click (select / erase) ─────────────────────────────────────────────
@@ -273,7 +321,8 @@ function ElementNodeImpl({
         if (clickable) { e.stopPropagation(); onViewerClick?.(id); }
         return;
       }
-      if (tool === 'ERASE') { e.stopPropagation(); onDelete(id); return; }
+      // Un elemento bloqueado no se borra con la goma.
+      if (tool === 'ERASE') { e.stopPropagation(); if (!locked) onDelete(id); return; }
       if (tool === 'SELECT') {
         e.stopPropagation();
         onSelect(id, e.ctrlKey || e.metaKey || e.shiftKey);
@@ -281,7 +330,7 @@ function ElementNodeImpl({
       // En PLACE / WALL / PAN el evento sigue su curso hasta el lienzo, para
       // poder colocar un elemento o trazar una pared encima de otro.
     },
-    [id, tool, onDelete, onSelect, onViewerClick, viewerMode, clickable],
+    [id, tool, onDelete, onSelect, onViewerClick, viewerMode, clickable, locked],
   );
 
   // `pointerdown` de un elemento clickable en el visor que no debe llegar al
@@ -295,8 +344,8 @@ function ElementNodeImpl({
   const fillColor = statusFill ?? typeDef.color;
   const bodyCursor = viewerMode
     ? (clickable ? 'pointer' : 'default')
-    : tool === 'ERASE' ? 'crosshair'
-    : tool === 'SELECT' ? 'move'
+    : tool === 'ERASE' ? (locked ? 'not-allowed' : 'crosshair')
+    : tool === 'SELECT' ? (locked ? 'default' : 'move')
     : 'inherit';
   const selectionStroke = palette.accent;
 
@@ -309,11 +358,17 @@ function ElementNodeImpl({
   const bodyStyle: CSSProperties = {
     cursor: bodyCursor,
     pointerEvents: (passThrough && !viewerMode) || inertInViewer ? 'none' : 'auto',
+    // Grosor en píxeles de pantalla a cualquier zoom y con cualquier escala de
+    // la forma (svgPath con viewBox), sin depender de `--vme-zoom`.
+    strokeWidth: outlinePx,
+    vectorEffect: 'non-scaling-stroke',
   };
 
   const bodyHandlers = {
+    // Bloqueado: el `pointerdown` no arrastra, pero tampoco debe llegar al
+    // lienzo (empezaría un lazo); el `click` posterior lo selecciona.
     onPointerDown: isInteractive
-      ? handleBodyDown
+      ? (locked ? blockPointer : handleBodyDown)
       : (viewerMode && clickable) ? blockPointer : undefined,
     onClick: handleBodyClick,
     style: bodyStyle,
@@ -361,7 +416,6 @@ function ElementNodeImpl({
           x={x} y={y} width={w} height={h}
           fill={fillColor}
           stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-          strokeWidth={isSelected ? sw * 1.5 : sw}
           {...bodyHandlers}
         >
           {tooltip && <title>{tooltip}</title>}
@@ -372,7 +426,6 @@ function ElementNodeImpl({
           cx={cx} cy={cy} rx={w / 2} ry={h / 2}
           fill={fillColor}
           stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-          strokeWidth={isSelected ? sw * 1.5 : sw}
           {...bodyHandlers}
         >
           {tooltip && <title>{tooltip}</title>}
@@ -383,7 +436,6 @@ function ElementNodeImpl({
           d={arrowPath(x, y, w, h)}
           fill={fillColor}
           stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-          strokeWidth={isSelected ? sw * 1.5 : sw}
           {...bodyHandlers}
         >
           {tooltip && <title>{tooltip}</title>}
@@ -392,10 +444,7 @@ function ElementNodeImpl({
       {typeDef.shape === 'path' && customPath && typeDef.svgPath && (() => {
         const scaleX = w / customPath.vw;
         const scaleY = h / customPath.vh;
-        // Compensa el trazo para que se vea con el mismo grosor sin importar
-        // cuánto se haya escalado la forma.
-        const avgScale = Math.sqrt(Math.abs(scaleX * scaleY)) || 1;
-        const strokeWidth = sw / avgScale;
+        // El trazo no necesita compensar la escala: `non-scaling-stroke`.
         return (
           <g transform={`translate(${x}, ${y}) scale(${scaleX}, ${scaleY})`}>
             <path
@@ -403,7 +452,6 @@ function ElementNodeImpl({
               fill={fillColor}
               fillRule={typeDef.fillRule ?? 'nonzero'}
               stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-              strokeWidth={isSelected ? strokeWidth * 1.5 : strokeWidth}
               {...bodyHandlers}
             >
               {tooltip && <title>{tooltip}</title>}
@@ -433,8 +481,11 @@ function ElementNodeImpl({
             fill={fillColor}
             color={typeDef.strokeColor}
             stroke={isSelected ? selectionStroke : undefined}
-            strokeWidth={isSelected ? (sw / avgScale) * 1.5 : undefined}
             {...bodyHandlers}
+            // En reposo no se impone grosor (ver arriba): solo al seleccionar.
+            // El seleccionado recibe el zoom real, así que aquí basta un número
+            // (`vector-effect` no se hereda y los hijos se escalarían).
+            style={{ ...bodyStyle, strokeWidth: isSelected ? (sw * 1.5) / avgScale : undefined, vectorEffect: undefined }}
             dangerouslySetInnerHTML={{ __html: parsedSvg.innerHtml }}
           />
         );
@@ -470,8 +521,7 @@ function ElementNodeImpl({
                 x={x} y={y} width={w} height={h}
                 fill="none"
                 stroke={selectionStroke}
-                strokeWidth={sw * 1.5}
-                style={{ pointerEvents: 'none' }}
+                style={{ pointerEvents: 'none', strokeWidth: 2.25, vectorEffect: 'non-scaling-stroke' }}
               />
             )}
           </>
@@ -482,9 +532,8 @@ function ElementNodeImpl({
             x={x} y={y} width={w} height={h}
             fill="none"
             stroke={isSelected ? selectionStroke : typeDef.strokeColor}
-            strokeWidth={sw}
-            strokeDasharray={`${6 / zoom},${4 / zoom}`}
             {...bodyHandlers}
+            style={{ ...bodyStyle, strokeWidth: 1.5, strokeDasharray: '6 4' }}
           >
             <title>Imagen no disponible</title>
           </rect>
@@ -492,21 +541,37 @@ function ElementNodeImpl({
       )}
 
       {/* ── Label ── */}
-      {label && (
+      {label && showLabel && (
         <text
+          className="vme-label"
           x={cx} y={cy}
           textAnchor="middle"
           dominantBaseline="central"
-          fontSize={fontSize}
           fill={typeDef.strokeColor}
-          style={{ pointerEvents: 'none', userSelect: 'none' }}
+          style={{ pointerEvents: 'none', userSelect: 'none', fontSize }}
         >
           {label}
         </text>
       )}
 
+      {/* ── Candado de un elemento bloqueado (solo seleccionado) ── */}
+      {isSelected && locked && !viewerMode && (
+        <g
+          data-vme-locked=""
+          transform={`translate(${x + w}, ${y}) scale(${1 / zoom}) translate(-6, -16)`}
+          style={{ pointerEvents: 'none' }}
+        >
+          <title>Bloqueado</title>
+          <rect x={-3} y={-3} width={18} height={18} rx={4} fill={palette.handleFill} stroke={selectionStroke} strokeWidth={1} />
+          <g transform="translate(1.5, 1.5) scale(0.5)" fill="none" stroke={selectionStroke} strokeWidth={2.5} strokeLinecap="round">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </g>
+        </g>
+      )}
+
       {/* ── Selection overlays (mango de giro + redimensión) ── */}
-      {isSelected && tool === 'SELECT' && !viewerMode && (
+      {isSelected && showHandles && !locked && tool === 'SELECT' && !viewerMode && (
         <>
           {/* Rotate line + handle */}
           <line

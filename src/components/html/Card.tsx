@@ -135,8 +135,10 @@ export const Card: FC<CardProps> = ({
       style={rootStyle}
       role={clickable ? 'button' : undefined}
       tabIndex={clickable ? 0 : undefined}
-      onKeyDown={clickable ? handleKeyDown : props.onKeyDown}
       {...props}
+      // Después de `{...props}`: un `onKeyDown` del consumidor no debe quitarle
+      // a la tarjeta Intro y Espacio (`handleKeyDown` ya lo llama primero).
+      onKeyDown={clickable ? handleKeyDown : props.onKeyDown}
     >
       {content}
     </div>

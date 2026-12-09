@@ -314,6 +314,23 @@ function colSizeStyle(col: ColumnDef): CSSProperties {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
+
+/** Controles que reaccionan solos: su clic o su tecla no son un clic en la fila. */
+const INTERACTIVE = 'a[href], button, input, select, textarea, label, summary, [role="button"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="link"], [contenteditable="true"]';
+
+/**
+ * ¿El evento viene de un control dentro de la fila (una casilla, un botón de
+ * la columna de acciones)? Entonces no es un clic en la fila: sin esto, marcar
+ * la casilla de selección abría también el detalle, y el Espacio sobre ella
+ * hacía `preventDefault` y la casilla no se podía marcar con el teclado.
+ */
+export function fromInteractiveChild(e: { target: EventTarget; currentTarget: EventTarget }): boolean {
+    const target = e.target as Element | null;
+    if (!target || target === e.currentTarget || typeof target.closest !== 'function') return false;
+    const hit = target.closest(INTERACTIVE);
+    return !!hit && hit !== e.currentTarget && (e.currentTarget as Element).contains(hit);
+}
+
 export function Table({
     columns,
     rows,
@@ -362,6 +379,7 @@ export function Table({
     // además desplaza la página, así que hay que cortarlo.
     const onRowKeyDown = (rowIndex: number) => (e: ReactKeyboardEvent<HTMLTableRowElement>) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (fromInteractiveChild(e)) return;
         e.preventDefault();
         onRowClick?.(rowIndex);
     };
@@ -476,7 +494,7 @@ export function Table({
                                 key={getRowKey?.(rowIndex) ?? rowIndex}
                                 className={resolvedTrClass(rowIndex)}
                                 style={getRowStyle?.(rowIndex)}
-                                onClick={onRowClick ? () => onRowClick(rowIndex) : undefined}
+                                onClick={onRowClick ? e => { if (!fromInteractiveChild(e)) onRowClick(rowIndex); } : undefined}
                                 // Una fila pulsable tiene que serlo también con el teclado.
                                 // `<tr>` no es un elemento interactivo, así que hay que darle
                                 // el foco y las teclas a mano; el `role="button"` es lo que

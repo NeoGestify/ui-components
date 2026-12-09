@@ -29,15 +29,22 @@ export interface BreadcrumbProps extends Omit<HTMLAttributes<HTMLElement>, 'chil
  * <Breadcrumb items={[{ label: 'Inicio', href: '/' }, { label: 'Pedido 42' }]} />
  * ```
  */
+/**
+ * Lo que se pinta con `maxItems` huecos (la elipsis ocupa uno). Se colapsa el
+ * centro, no los extremos: el origen y el destino orientan al usuario. La
+ * página actual (el último) se ve siempre, aunque solo quepa uno.
+ */
+export function collapseBreadcrumb<T>(items: T[], maxItems: number): Array<T | 'ellipsis'> {
+  if (maxItems <= 0 || items.length <= maxItems) return items;
+  if (maxItems === 1) return [items[items.length - 1]];
+  if (maxItems === 2) return ['ellipsis', items[items.length - 1]];
+  return [items[0], 'ellipsis', ...items.slice(items.length - (maxItems - 2))];
+}
+
 export const Breadcrumb: FC<BreadcrumbProps> = ({
   items, separator, maxItems = 4, className = '', 'aria-label': ariaLabel = 'Ruta', ...props
 }) => {
-  // Se colapsa el centro, no los extremos: el origen y el destino son lo que
-  // orienta al usuario.
-  const collapsed = maxItems > 0 && items.length > maxItems;
-  const shown: Array<BreadcrumbItem | 'ellipsis'> = collapsed
-    ? [items[0], 'ellipsis', ...items.slice(items.length - (maxItems - 2))]
-    : items;
+  const shown = collapseBreadcrumb(items, maxItems);
 
   const sep = separator ?? <SlashIcon className="h-4 w-4 shrink-0" />;
 

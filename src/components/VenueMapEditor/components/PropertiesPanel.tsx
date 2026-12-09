@@ -4,6 +4,18 @@ import type { MapElement, ElementTypeDef, Wall, WallMaterial } from '../types';
 import { parseSvgMarkup } from '../utils/svgParser';
 import { sanitizeImageSrc } from '../utils/imageSrc';
 import { isClickable } from '../utils/interaction';
+import { numberElements } from '../utils/numbering';
+import { alignElements, distributeElements } from '../utils/align';
+import type { AlignMode, DistributeAxis, Positions } from '../utils/align';
+import {
+  IconAlignLeft, IconAlignCenterX, IconAlignRight, IconAlignTop, IconAlignMiddle, IconAlignBottom,
+  IconDistributeX, IconDistributeY,
+  IconBringFront, IconBringForward, IconSendBackward, IconSendBack, IconLock, IconUnlock,
+} from '../../icons';
+import type { ZOrderOp } from '../utils/zOrder';
+import { formatLength } from '../utils/measure';
+import type { MeasureUnit } from '../utils/measure';
+import type { NumberingScheme } from '../utils/numbering';
 import { bg, bgHover, border, focusVisibleRing, ringAccent, text, textHover } from '../../../theme/tokens';
 import { motion } from '../../../theme/motion';
 
@@ -14,11 +26,22 @@ interface PropertiesPanelProps {
   wall?: Wall | null;
   onChangeWall?: (id: string, patch: Partial<Pick<Wall, 'thickness' | 'material'>>) => void;
   onDeleteWall?: (id: string) => void;
+  /** Longitud de la pared seleccionada (unidades del lienzo). */
+  wallLength?: number;
+  measureUnit?: MeasureUnit;
   onChangeLabel: (id: string, label: string) => void;
   onChangeGeometry: (id: string, x: number, y: number, w: number, h: number, r: number) => void;
   onChangeClickable: (id: string, clickable: boolean) => void;
   onDelete: (ids: string[]) => void;
   onDuplicate: (ids: string[]) => void;
+  /** Cambia la etiqueta de varios elementos de una vez (un paso de deshacer). */
+  onChangeLabels?: (labels: Map<string, string>) => void;
+  /** Mueve varios elementos a la vez (alinear, distribuir): un paso de deshacer. */
+  onMoveElements?: (positions: Positions) => void;
+  /** Cambia el orden de capas de los elementos (el último se pinta encima). */
+  onReorder?: (ids: string[], op: ZOrderOp) => void;
+  /** Bloquea o desbloquea elementos. */
+  onSetLocked?: (ids: string[], locked: boolean) => void;
   /** Contenedor estrecho: el panel pasa de columna lateral a hoja inferior. */
   compact?: boolean;
   /** Contenedor bajo: se limita más la altura de la hoja. */
@@ -38,7 +61,7 @@ const PANEL_BASE =
  * la mitad de la pantalla de un móvil y dejan el lienzo inservible.
  */
 function panelCls(compact: boolean, short: boolean): string {
-  if (!compact) return `${PANEL_BASE} w-56 border-l`;
+  if (!compact) return `${PANEL_BASE} w-56 border-l overflow-y-auto`;
   return `${PANEL_BASE} w-full border-t ${short ? 'max-h-[55%]' : 'max-h-[45%]'} overflow-y-auto`;
 }
 const HEADER_CLS =
@@ -159,6 +182,174 @@ function PanelHeader({
   );
 }
 
+// ─── Alinear y distribuir ─────────────────────────────────────────────────────
+
+const ALIGN_BUTTONS: { mode: AlignMode; title: string; Icon: typeof IconAlignLeft }[] = [
+  { mode: 'left', title: 'Alinear a la izquierda', Icon: IconAlignLeft },
+  { mode: 'centerX', title: 'Centrar en horizontal', Icon: IconAlignCenterX },
+  { mode: 'right', title: 'Alinear a la derecha', Icon: IconAlignRight },
+  { mode: 'top', title: 'Alinear arriba', Icon: IconAlignTop },
+  { mode: 'middle', title: 'Centrar en vertical', Icon: IconAlignMiddle },
+  { mode: 'bottom', title: 'Alinear abajo', Icon: IconAlignBottom },
+];
+
+const DISTRIBUTE_BUTTONS: { axis: DistributeAxis; title: string; Icon: typeof IconAlignLeft }[] = [
+  { axis: 'x', title: 'Distribuir en horizontal', Icon: IconDistributeX },
+  { axis: 'y', title: 'Distribuir en vertical', Icon: IconDistributeY },
+];
+
+const ICON_BTN_CLS =
+  `flex items-center justify-center h-7 cursor-pointer rounded border ${border.subtle} ` +
+  `${text.muted} ${bgHover.surface} ${textHover.base} ${motion.colors} ` +
+  'disabled:opacity-30 disabled:cursor-not-allowed ' + FOCUS_CLS;
+
+function AlignSection({ elements, onMove }: {
+  elements: MapElement[];
+  onMove: (positions: Positions) => void;
+}) {
+  const run = (pos: Positions) => { if (pos.size > 0) onMove(pos); };
+  return (
+    <section aria-label="Alinear" className={`flex flex-col gap-2 px-3 py-3 border-t ${border.subtle}`}>
+      <span className={FIELD_LABEL_CLS}>Alinear</span>
+      <div className="grid grid-cols-6 gap-1">
+        {ALIGN_BUTTONS.map(({ mode, title, Icon }) => (
+          <button key={mode} type="button" title={title} aria-label={title}
+                  onClick={() => run(alignElements(elements, mode))} className={ICON_BTN_CLS}>
+            <Icon className="w-4 h-4" />
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-1">
+        {DISTRIBUTE_BUTTONS.map(({ axis, title, Icon }) => (
+          <button key={axis} type="button" disabled={elements.length < 3}
+                  title={elements.length < 3 ? `${title} (hacen falta 3 o más)` : title} aria-label={title}
+                  onClick={() => run(distributeElements(elements, axis))} className={`${ICON_BTN_CLS} gap-1 text-[11px]`}>
+            <Icon className="w-4 h-4" />
+            <span>{axis === 'x' ? 'Horiz.' : 'Vert.'}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ─── Bloqueo ──────────────────────────────────────────────────────────────────
+
+/**
+ * Botón de bloqueo: si todos están bloqueados, desbloquea; si no, bloquea.
+ */
+function LockButton({ elements, onSetLocked }: {
+  elements: MapElement[];
+  onSetLocked: (ids: string[], locked: boolean) => void;
+}) {
+  const allLocked = elements.every(e => e.locked);
+  const some = !allLocked && elements.some(e => e.locked);
+  const label = allLocked ? 'Desbloquear' : 'Bloquear';
+  return (
+    <button
+      type="button"
+      aria-pressed={allLocked}
+      title={`${label} (Ctrl+Mayús+L)`}
+      onClick={() => onSetLocked(elements.map(e => e.id), !allLocked)}
+      className={`${BTN_CLS} flex items-center justify-center gap-1.5`}
+    >
+      {allLocked ? <IconUnlock className="w-3.5 h-3.5" /> : <IconLock className="w-3.5 h-3.5" />}
+      {label}{some ? ' todos' : ''}
+    </button>
+  );
+}
+
+// ─── Orden de capas ───────────────────────────────────────────────────────────
+
+const ORDER_BUTTONS: { op: ZOrderOp; title: string; Icon: typeof IconBringFront }[] = [
+  { op: 'front', title: 'Traer al frente (Ctrl+Mayús+])', Icon: IconBringFront },
+  { op: 'forward', title: 'Traer adelante (Ctrl+])', Icon: IconBringForward },
+  { op: 'backward', title: 'Enviar atrás (Ctrl+[)', Icon: IconSendBackward },
+  { op: 'back', title: 'Enviar al fondo (Ctrl+Mayús+[)', Icon: IconSendBack },
+];
+
+function OrderSection({ ids, onReorder }: { ids: string[]; onReorder: (ids: string[], op: ZOrderOp) => void }) {
+  return (
+    <section aria-label="Orden" className={`flex flex-col gap-2 px-3 py-3 border-t ${border.subtle}`}>
+      <span className={FIELD_LABEL_CLS}>Orden</span>
+      <div className="grid grid-cols-4 gap-1">
+        {ORDER_BUTTONS.map(({ op, title, Icon }) => (
+          <button key={op} type="button" title={title} aria-label={title.replace(/ \(.*\)$/, '')}
+                  onClick={() => onReorder(ids, op)} className={ICON_BTN_CLS}>
+            <Icon className="w-4 h-4" />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ─── Numeración automática ────────────────────────────────────────────────────
+
+const SCHEME_LABELS: Record<NumberingScheme, string> = {
+  rows: 'Por filas (A1, A2… B1…)',
+  sequential: 'Correlativo (1, 2, 3…)',
+};
+
+/**
+ * Numera la selección en orden de lectura: filas de arriba abajo y, en cada
+ * fila, de izquierda a derecha. Muestra el resultado antes de aplicarlo.
+ */
+function NumberingSection({ elements, onApply }: {
+  elements: MapElement[];
+  onApply: (labels: Map<string, string>) => void;
+}) {
+  const [scheme, setScheme] = useState<NumberingScheme>('rows');
+  const [start, setStart] = useState(1);
+  const [prefix, setPrefix] = useState('');
+
+  const labels = useMemo(
+    () => numberElements(elements, { scheme, start, prefix }),
+    [elements, scheme, start, prefix],
+  );
+  const ordered = [...labels.values()];
+  const preview = ordered.length <= 3
+    ? ordered.join(', ')
+    : `${ordered[0]}, ${ordered[1]} … ${ordered[ordered.length - 1]}`;
+
+  return (
+    <section aria-label="Numerar" className={`flex flex-col gap-2 px-3 py-3 border-t ${border.subtle}`}>
+      <span className={FIELD_LABEL_CLS}>Numerar</span>
+      <select
+        aria-label="Esquema de numeración"
+        value={scheme}
+        onChange={e => setScheme(e.target.value as NumberingScheme)}
+        className={CONTROL_CLS}
+      >
+        {(Object.keys(SCHEME_LABELS) as NumberingScheme[]).map(s => (
+          <option key={s} value={s}>{SCHEME_LABELS[s]}</option>
+        ))}
+      </select>
+      <div className="grid grid-cols-2 gap-2">
+        <NumField label="Empezar en" value={start} onChange={setStart} />
+        {scheme === 'sequential' && (
+          <label className="flex flex-col gap-0.5">
+            <span className={FIELD_LABEL_CLS}>Prefijo</span>
+            <input
+              type="text"
+              value={prefix}
+              placeholder="Mesa "
+              onChange={e => setPrefix(e.target.value)}
+              className={CONTROL_CLS}
+            />
+          </label>
+        )}
+      </div>
+      <span data-vme-numbering-preview="" className={`text-[11px] ${text.faint} truncate`} title={preview}>
+        {preview}
+      </span>
+      <button type="button" onClick={() => onApply(labels)} className={BTN_CLS}>
+        Numerar {elements.length} elementos
+      </button>
+    </section>
+  );
+}
+
 // ─── Panel de pared ───────────────────────────────────────────────────────────
 
 const MATERIAL_LABELS: Record<WallMaterial, string> = {
@@ -171,6 +362,8 @@ const MATERIAL_LABELS: Record<WallMaterial, string> = {
 
 function WallPanel({
   wall,
+  length,
+  measureUnit,
   onChangeWall,
   onDeleteWall,
   compact = false,
@@ -178,6 +371,8 @@ function WallPanel({
   onClose,
 }: {
   wall: Wall;
+  length?: number;
+  measureUnit?: MeasureUnit;
   onChangeWall?: PropertiesPanelProps['onChangeWall'];
   onDeleteWall?: PropertiesPanelProps['onDeleteWall'];
   compact?: boolean;
@@ -188,6 +383,14 @@ function WallPanel({
     <div className={panelCls(compact, short)}>
       <PanelHeader title="Pared" compact={compact} onClose={onClose} />
       <div className="flex-1 flex flex-col gap-4 p-3">
+        {length !== undefined && (
+          <div className="flex flex-col gap-0.5">
+            <span className={FIELD_LABEL_CLS}>Longitud</span>
+            <span data-vme-wall-length="" className={`text-xs ${text.muted} tabular-nums`}>
+              {formatLength(length, measureUnit)}
+            </span>
+          </div>
+        )}
         <label className="flex flex-col gap-0.5">
           <span className={FIELD_LABEL_CLS}>Material</span>
           <select
@@ -228,11 +431,17 @@ export function PropertiesPanel({
   wall,
   onChangeWall,
   onDeleteWall,
+  wallLength,
+  measureUnit,
   onChangeLabel,
   onChangeGeometry,
   onChangeClickable,
   onDelete,
   onDuplicate,
+  onChangeLabels,
+  onMoveElements,
+  onReorder,
+  onSetLocked,
   compact = false,
   short = false,
   onClose,
@@ -264,7 +473,8 @@ export function PropertiesPanel({
 
   if (count === 0) {
     return wall
-      ? <WallPanel wall={wall} onChangeWall={onChangeWall} onDeleteWall={onDeleteWall}
+      ? <WallPanel wall={wall} length={wallLength} measureUnit={measureUnit}
+                   onChangeWall={onChangeWall} onDeleteWall={onDeleteWall}
                    compact={compact} short={short} onClose={onClose} />
       : null;
   }
@@ -275,11 +485,15 @@ export function PropertiesPanel({
     return (
       <div className={panelCls(compact, short)}>
         <PanelHeader title="Propiedades" compact={compact} onClose={onClose} />
-        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-4 text-center">
-          <span className={`text-2xl font-bold ${text.muted}`}>{count}</span>
+        <div className="flex items-baseline justify-center gap-1.5 px-3 py-2.5">
+          <span className={`text-lg font-bold ${text.muted}`}>{count}</span>
           <span className={`text-xs ${text.faint}`}>elementos seleccionados</span>
         </div>
-        <div className="px-3 pb-3 flex flex-col gap-2">
+        {onMoveElements && <AlignSection elements={elements} onMove={onMoveElements} />}
+        {onReorder && <OrderSection ids={ids} onReorder={onReorder} />}
+        {onChangeLabels && <NumberingSection elements={elements} onApply={onChangeLabels} />}
+        <div className={`mt-auto px-3 py-3 flex flex-col gap-2 border-t ${border.subtle}`}>
+          {onSetLocked && <LockButton elements={elements} onSetLocked={onSetLocked} />}
           <button type="button" onClick={() => onDuplicate(ids)} className={BTN_CLS}>
             Duplicar selección
           </button>
@@ -416,12 +630,21 @@ export function PropertiesPanel({
         )}
       </div>
 
+      {onReorder && <OrderSection ids={[el.id]} onReorder={onReorder} />}
+
       {/* Actions */}
       <div className={`px-3 pb-3 flex flex-col gap-2 border-t ${border.subtle} pt-3`}>
+        {onSetLocked && <LockButton elements={[el]} onSetLocked={onSetLocked} />}
         <button type="button" onClick={() => onDuplicate([el.id])} className={BTN_CLS}>
           Duplicar (Ctrl+D)
         </button>
-        <button type="button" onClick={() => onDelete([el.id])} className={DANGER_BTN_CLS}>
+        <button
+          type="button"
+          disabled={el.locked}
+          title={el.locked ? 'Desbloquéalo para poder eliminarlo' : undefined}
+          onClick={() => onDelete([el.id])}
+          className={`${DANGER_BTN_CLS} disabled:opacity-40 disabled:cursor-not-allowed`}
+        >
           Eliminar
         </button>
       </div>
