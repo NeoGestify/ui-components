@@ -789,6 +789,9 @@ function App() {
             <Button variant="secondary" onClick={() => setMapaEditor(mapaDePrueba('DECOR'))}>
               Cargar 300 elementos
             </Button>
+            <Button variant="secondary" onClick={() => setMapaEditor(mapaDePrueba('DECOR', 40, 50))}>
+              Cargar 2.000 elementos
+            </Button>
           </div>
 
           <ContadorRenders />

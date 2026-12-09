@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import type { WheelEvent as ReactWheelEvent, PointerEvent as ReactPointerEvent } from 'react';
 
 export interface PanZoomState {
@@ -31,6 +31,30 @@ export function usePanZoom(initialZoom = 1, leftClickPan = false) {
     zoom: initialZoom,
   });
 
+  // ── Una actualización por fotograma ───────────────────────────────────────
+  // Un trackpad o un ratón de alta frecuencia mandan varios eventos de rueda o
+  // de movimiento por fotograma, y cada `setState` era un render del lienzo
+  // entero. Las actualizaciones continuas (rueda, pan, pellizco) se encolan y
+  // se aplican todas juntas, en orden, en un único `setState` por fotograma.
+  type Update = (s: PanZoomState) => PanZoomState;
+  const queueRef = useRef<Update[]>([]);
+  const frameRef = useRef<number | null>(null);
+
+  const scheduleUpdate = useCallback((fn: Update) => {
+    queueRef.current.push(fn);
+    if (frameRef.current !== null) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      const fns = queueRef.current;
+      queueRef.current = [];
+      setState(prev => fns.reduce((s, f) => f(s), prev));
+    });
+  }, []);
+
+  useEffect(() => () => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+  }, []);
+
   /** Track whether a pan is in progress (ref = no re-render). */
   const isPanningRef = useRef(false);
   const [isPanning, setIsPanning] = useState(false);
@@ -59,7 +83,7 @@ export function usePanZoom(initialZoom = 1, leftClickPan = false) {
     const intensity = e.ctrlKey ? 0.012 : 0.0035;
     const factor = Math.exp(-delta * intensity);
 
-    setState(prev => {
+    scheduleUpdate(prev => {
       const newZoom = clampZoom(prev.zoom * factor);
       if (newZoom === prev.zoom) return prev;
       // Keep the canvas point under the cursor fixed.
@@ -71,7 +95,7 @@ export function usePanZoom(initialZoom = 1, leftClickPan = false) {
         zoom: newZoom,
       };
     });
-  }, []);
+  }, [scheduleUpdate]);
 
   // ── Pan (botón central, o principal cuando leftClickPan=true) ──────────────
   const handlePointerDown = useCallback((e: ReactPointerEvent<SVGSVGElement>) => {
@@ -95,8 +119,8 @@ export function usePanZoom(initialZoom = 1, leftClickPan = false) {
     const dx = e.clientX - lastPosRef.current.x;
     const dy = e.clientY - lastPosRef.current.y;
     lastPosRef.current = { x: e.clientX, y: e.clientY };
-    setState(prev => ({ ...prev, panX: prev.panX + dx, panY: prev.panY + dy }));
-  }, []);
+    scheduleUpdate(prev => ({ ...prev, panX: prev.panX + dx, panY: prev.panY + dy }));
+  }, [scheduleUpdate]);
 
   const stopPan = useCallback((e?: ReactPointerEvent<SVGSVGElement>) => {
     if (!isPanningRef.current) return;
@@ -139,7 +163,7 @@ export function usePanZoom(initialZoom = 1, leftClickPan = false) {
    * @param dx,dy  desplazamiento del punto medio desde el frame anterior
    */
   const gesture = useCallback((scale: number, cx: number, cy: number, dx: number, dy: number) => {
-    setState(prev => {
+    scheduleUpdate(prev => {
       const newZoom = clampZoom(prev.zoom * scale);
       // Escala realmente aplicada: si el zoom topó con el límite, el punto bajo
       // los dedos debe seguir anclado igualmente.
@@ -150,11 +174,14 @@ export function usePanZoom(initialZoom = 1, leftClickPan = false) {
         panY: cy - (cy - prev.panY) * k + dy,
       };
     });
-  }, []);
+  }, [scheduleUpdate]);
 
-  /** Encuadra `bounds` dentro de un viewport de `vw × vh` píxeles. */
-  const fitTo = useCallback((bounds: Bounds, vw: number, vh: number, padding = 48) => {
-    if (bounds.width <= 0 || bounds.height <= 0 || vw <= 0 || vh <= 0) return;
+  /**
+   * Encuadra `bounds` dentro de un viewport de `vw × vh` píxeles. Devuelve el
+   * zoom aplicado (o `undefined` si no se pudo encuadrar).
+   */
+  const fitTo = useCallback((bounds: Bounds, vw: number, vh: number, padding = 48): number | undefined => {
+    if (bounds.width <= 0 || bounds.height <= 0 || vw <= 0 || vh <= 0) return undefined;
     const zoom = clampZoom(Math.min(
       (vw - padding * 2) / bounds.width,
       (vh - padding * 2) / bounds.height,
@@ -164,6 +191,7 @@ export function usePanZoom(initialZoom = 1, leftClickPan = false) {
       panX: vw / 2 - (bounds.x + bounds.width / 2) * zoom,
       panY: vh / 2 - (bounds.y + bounds.height / 2) * zoom,
     });
+    return zoom;
   }, []);
 
   const resetView = useCallback(() => {

@@ -39,6 +39,34 @@ los cambios que no cambian nada (renombrar con el mismo nombre, por ejemplo) ya
 no dejan un paso de deshacer vacío. Hay pruebas nuevas para el historial, la
 validación, la contención en el suelo y el inglete de las paredes.
 
+### `VenueMapEditor`: mapas grandes a 60 fps
+
+Con 2.000 elementos (build de producción), el zoom con rueda iba a ~13 fps y
+arrastrar un elemento a ~31 fps; ahora los dos van a 60. Script, estilos y
+maquetación del zoom pasan de 5.872 ms a 548 ms cada 60 fotogramas, y el
+arrastre de 1.299 ms a 123 ms de script.
+
+- **Capa de elementos aparte, memoizada y por bloques de 128.** Pan, zoom y lazo
+  ya no recorren los elementos, y al arrastrar uno solo se revisa su bloque.
+- **Una actualización por fotograma** para rueda, pan y pellizco: un trackpad
+  manda varios eventos por fotograma y cada uno era un render.
+- **Bordes con `vector-effect: non-scaling-stroke`**, sin variable CSS. Las
+  etiquetas solo se reajustan cuando el zoom se detiene (~120 ms) y mientras
+  dura se ocultan: el texto SVG es lo más caro de un mapa grande, porque Chrome
+  lo vuelve a maquetar entero con cada cambio de escala.
+- **Las etiquetas no se pintan si el elemento mide menos de 12 px de alto en
+  pantalla**, donde no cabían y no se leían. Es un cambio visible: con el mapa
+  muy alejado ya no aparecen; al acercarse, vuelven. La del elemento
+  seleccionado se pinta siempre.
+- **Durante un pan el mapa va en una capa compuesta**: el navegador desplaza la
+  imagen ya pintada en vez de rasterizarla en cada fotograma (con zoom acercado,
+  de 990 ms a 103 ms de raster cada 60 fotogramas).
+- **Al cargar, cada elemento se pinta una sola vez**: los elementos se montan ya
+  con el encuadre inicial, en lugar de pintarse con zoom 1 y repintarse al encuadrar.
+
+El showcase tiene un contador de renders y botones para cargar mapas de 300 y
+2.000 elementos.
+
 ## 3.10.8
 
 ### Skill para que los agentes hagan librerías del VenueMap

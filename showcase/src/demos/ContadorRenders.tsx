@@ -58,7 +58,7 @@ export function mapaDePrueba(tipo: string, filas = 15, columnas = 20): VenueMap 
     id: `prueba-${Date.now()}`,
     name: `Prueba ${filas * columnas} elementos`,
     floors: [{
-      id: 'prueba',
+      id: `prueba-${filas * columnas}`,
       name: 'Planta',
       order: 0,
       area: { shape: 'rect', x: 0, y: 0, width: margen * 2 + columnas * paso - (paso - tam), height: margen * 2 + filas * paso - (paso - tam) },

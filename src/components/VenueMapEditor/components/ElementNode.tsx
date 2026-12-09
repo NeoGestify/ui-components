@@ -35,9 +35,14 @@ function normalizeAngle(deg: number): number {
 
 /**
  * Longitud de `px` píxeles de PANTALLA, sea cual sea el zoom. El lienzo fija
- * `--vme-zoom` en el grupo que escala: así los trazos y el texto de los
- * elementos no seleccionados se ajustan al zoom sin re-renderizar React.
- * (En SVG, `px` en CSS son unidades de usuario del sistema local.)
+ * `--vme-zoom` en el grupo que escala: así el texto de los elementos no
+ * seleccionados se ajusta al zoom sin re-renderizar React. (En SVG, `px` en
+ * CSS son unidades de usuario del sistema local.)
+ *
+ * Cambiar la variable obliga a recalcular el estilo de todos los elementos,
+ * así que el lienzo solo la actualiza cuando el zoom se detiene. Los bordes no
+ * la usan: van con `vector-effect: non-scaling-stroke`, que el navegador
+ * resuelve al pintar, sin recalcular nada.
  */
 const screenPx = (px: number) => `calc(${px}px / var(--vme-zoom, 1))`;
 
@@ -65,6 +70,11 @@ interface ElementNodeProps {
   coarse?: boolean;
   statusFill?: string;
   statusTooltip?: string;
+  /**
+   * Si se pinta la etiqueta. El lienzo la oculta cuando el elemento es
+   * demasiado pequeño en pantalla para que se lea (ver `ElementsLayer`).
+   */
+  showLabel?: boolean;
   /**
    * Valor efectivo de `clickable` del elemento. En modo visor solo estos
    * disparan `onViewerClick`; en edición quedan bloqueados (no se mueven ni
@@ -100,6 +110,7 @@ function ElementNodeImpl({
   coarse = false,
   statusFill,
   statusTooltip,
+  showLabel = true,
   clickable = false,
   onSelect,
   onMove,
@@ -328,7 +339,10 @@ function ElementNodeImpl({
   const bodyStyle: CSSProperties = {
     cursor: bodyCursor,
     pointerEvents: (passThrough && !viewerMode) || inertInViewer ? 'none' : 'auto',
-    strokeWidth: screenPx(outlinePx),
+    // Grosor en píxeles de pantalla a cualquier zoom y con cualquier escala de
+    // la forma (svgPath con viewBox), sin depender de `--vme-zoom`.
+    strokeWidth: outlinePx,
+    vectorEffect: 'non-scaling-stroke',
   };
 
   const bodyHandlers = {
@@ -409,9 +423,7 @@ function ElementNodeImpl({
       {typeDef.shape === 'path' && customPath && typeDef.svgPath && (() => {
         const scaleX = w / customPath.vw;
         const scaleY = h / customPath.vh;
-        // Compensa el trazo para que se vea con el mismo grosor sin importar
-        // cuánto se haya escalado la forma.
-        const avgScale = Math.sqrt(Math.abs(scaleX * scaleY)) || 1;
+        // El trazo no necesita compensar la escala: `non-scaling-stroke`.
         return (
           <g transform={`translate(${x}, ${y}) scale(${scaleX}, ${scaleY})`}>
             <path
@@ -420,7 +432,6 @@ function ElementNodeImpl({
               fillRule={typeDef.fillRule ?? 'nonzero'}
               stroke={isSelected ? selectionStroke : typeDef.strokeColor}
               {...bodyHandlers}
-              style={{ ...bodyStyle, strokeWidth: screenPx(outlinePx / avgScale) }}
             >
               {tooltip && <title>{tooltip}</title>}
             </path>
@@ -451,7 +462,9 @@ function ElementNodeImpl({
             stroke={isSelected ? selectionStroke : undefined}
             {...bodyHandlers}
             // En reposo no se impone grosor (ver arriba): solo al seleccionar.
-            style={{ ...bodyStyle, strokeWidth: isSelected ? screenPx(outlinePx / avgScale) : undefined }}
+            // El seleccionado recibe el zoom real, así que aquí basta un número
+            // (`vector-effect` no se hereda y los hijos se escalarían).
+            style={{ ...bodyStyle, strokeWidth: isSelected ? (sw * 1.5) / avgScale : undefined, vectorEffect: undefined }}
             dangerouslySetInnerHTML={{ __html: parsedSvg.innerHtml }}
           />
         );
@@ -487,7 +500,7 @@ function ElementNodeImpl({
                 x={x} y={y} width={w} height={h}
                 fill="none"
                 stroke={selectionStroke}
-                style={{ pointerEvents: 'none', strokeWidth: screenPx(2.25) }}
+                style={{ pointerEvents: 'none', strokeWidth: 2.25, vectorEffect: 'non-scaling-stroke' }}
               />
             )}
           </>
@@ -499,7 +512,7 @@ function ElementNodeImpl({
             fill="none"
             stroke={isSelected ? selectionStroke : typeDef.strokeColor}
             {...bodyHandlers}
-            style={{ ...bodyStyle, strokeWidth: screenPx(1.5), strokeDasharray: `${screenPx(6)} ${screenPx(4)}` }}
+            style={{ ...bodyStyle, strokeWidth: 1.5, strokeDasharray: '6 4' }}
           >
             <title>Imagen no disponible</title>
           </rect>
@@ -507,8 +520,9 @@ function ElementNodeImpl({
       )}
 
       {/* ── Label ── */}
-      {label && (
+      {label && showLabel && (
         <text
+          className="vme-label"
           x={cx} y={cy}
           textAnchor="middle"
           dominantBaseline="central"

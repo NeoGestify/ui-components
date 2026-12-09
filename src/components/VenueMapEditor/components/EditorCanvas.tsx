@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useCallback, useMemo, useId } from 'react';
+import { useRef, useEffect, useState, useCallback, useMemo, useId, memo } from 'react';
 import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, CSSProperties } from 'react';
 import type { Floor, WallNode, ElementTypeDef, ToolMode } from '../types';
 import type { PanZoomState, Bounds } from '../hooks/usePanZoom';
@@ -11,14 +11,15 @@ import { elementFootprint } from '../utils/collision';
 import { GridOverlay } from './GridOverlay';
 import { Artboard } from './Artboard';
 import { WallLayer } from './WallLayer';
-import { ElementNode } from './ElementNode';
-import { isClickable } from '../utils/interaction';
+import { ElementsLayer } from './ElementsLayer';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SNAP_PX           = 10;   // screen pixels for wall-node snap
 const DEFAULT_THICKNESS = 8;    // canvas units
 const PLANE             = 50000;
+/** Pausa tras el último cambio de zoom antes de reajustar las etiquetas. */
+const LABEL_ZOOM_SETTLE_MS = 120;
 
 // ─── Floor bounds ─────────────────────────────────────────────────────────────
 
@@ -130,7 +131,7 @@ interface EditorCanvasProps {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function EditorCanvas({
+function EditorCanvasImpl({
   floor,
   tool,
   gridSize,
@@ -267,12 +268,34 @@ export function EditorCanvas({
   /** Tamaño del viewport con el que se hizo el último encuadre automático. */
   const lastFitSize = useRef({ w: 0, h: 0 });
 
+  // Zoom que ven las etiquetas por CSS (`--vme-zoom`). Cambiarlo recalcula el
+  // estilo y la maquetación del texto de TODOS los elementos —con 2.000 eran
+  // ~45 ms por fotograma de rueda—, así que solo se actualiza cuando el zoom
+  // se detiene. Mientras dura el gesto, las etiquetas escalan con el dibujo.
+  const [labelZoom, setLabelZoom] = useState(panZoom.zoom);
+  // Los elementos no se montan hasta el primer encuadre: si se montasen con el
+  // zoom provisional (1) y luego se encuadrase, el mapa entero se pintaría dos
+  // veces al cargar —la segunda solo para quitar las etiquetas que no caben—.
+  const [viewReady, setViewReady] = useState(false);
+  useEffect(() => {
+    if (panZoom.zoom === labelZoom) return;
+    const t = setTimeout(() => setLabelZoom(panZoom.zoom), LABEL_ZOOM_SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [panZoom.zoom, labelZoom]);
+
   const fitView = useCallback(() => {
     const { w, h } = viewportSize();
-    if (w === 0 || h === 0) { resetView(); return; }
-    fitTo(floorBounds(floorRef.current), w, h);
-    lastFitSize.current = { w, h };
-    userAdjustedView.current = false;
+    // Un encuadre no es un gesto: las etiquetas se ajustan ya, sin esperar.
+    if (w === 0 || h === 0) {
+      resetView();
+      setLabelZoom(1);
+    } else {
+      const z = fitTo(floorBounds(floorRef.current), w, h);
+      if (z !== undefined) setLabelZoom(z);
+      lastFitSize.current = { w, h };
+      userAdjustedView.current = false;
+    }
+    setViewReady(true);
   }, [fitTo, resetView, viewportSize]);
 
   /** Marca la vista como ajustada manualmente (pan, zoom o gesto del usuario). */
@@ -314,6 +337,7 @@ export function EditorCanvas({
   }, [onRegisterZoomBy, onRegisterResetView, onRegisterFitView, zoomAtCenterManual, fitView]);
 
   useEffect(() => { onZoomChange?.(panZoom.zoom); }, [panZoom.zoom, onZoomChange]);
+
 
   // Encuadre inicial: la planta puede estar en cualquier coordenada, así que
   // un pan fijo de 80,80 dejaba mapas importados fuera de la pantalla.
@@ -591,11 +615,25 @@ export function EditorCanvas({
       onPointerCancel={handleSvgPointerCancel}
       onContextMenu={handleContextMenu}
     >
-      {/* `--vme-zoom` permite a los elementos ajustar trazo y texto al zoom
-          por CSS, sin re-renderizarse (ver `ElementNode`). */}
+      {/* `--vme-zoom` permite a los elementos ajustar el texto al zoom por CSS,
+          sin re-renderizarse (ver `ElementNode` y `labelZoom`). */}
+      {/* Mientras dura un zoom, las etiquetas se retiran del árbol de
+          maquetación (display: none): Chrome rehace el texto SVG entero con
+          cada cambio de escala. Vuelven al detenerse el zoom. */}
+      <style>{`.${domUid}-zooming .vme-label{display:none}`}</style>
       <g
+        className={zoom !== labelZoom ? `${domUid}-zooming` : undefined}
         transform={`translate(${panX}, ${panY}) scale(${zoom})`}
-        style={{ '--vme-zoom': zoom } as CSSProperties}
+        style={{
+          '--vme-zoom': labelZoom,
+          // Durante un pan el grupo va en su propia capa compuesta: el
+          // navegador desplaza la textura ya pintada en vez de volver a
+          // rasterizar el mapa en cada fotograma (con 2.000 elementos y
+          // etiquetas, de ~18 ms a ~1 ms de raster por fotograma). Solo
+          // durante el pan: con la capa activa, cada cambio de ESCALA la
+          // re-rasteriza entera y el zoom sale más caro.
+          willChange: isPanning ? 'transform' : undefined,
+        } as CSSProperties}
       >
         {/* Canvas background */}
         <rect
@@ -637,43 +675,31 @@ export function EditorCanvas({
           onDeleteWall={onDeleteWall}
         />
 
-        {/* Elements */}
-        {floor.elements.map(el => {
-          const typeDef = elementTypeDefs.get(el.type);
-          if (!typeDef) return null;
-          const status = statusMap?.get(el.id);
-          const isSelected = selectedIds.has(el.id);
-          return (
-            <ElementNode
-              key={el.id}
-              element={el}
-              typeDef={typeDef}
-              isSelected={isSelected}
-              tool={tool}
-              // Solo el seleccionado necesita el zoom (para sus tiradores): al
-              // resto se le pasa un valor fijo y `memo` los salta al hacer zoom.
-              zoom={isSelected ? zoom : 1}
-              svgRef={svgRef}
-              panZoomRef={panZoomRef}
-              snapEnabled={snapEnabled}
-              gridSize={gridSize}
-              palette={palette}
-              coarse={coarse}
-              clickable={isClickable(el, typeDef)}
-              statusFill={status?.fill}
-              statusTooltip={status?.tooltip}
-              onSelect={onSelectElement}
-              onMove={onMoveElement}
-              onMoveCommit={onMoveCommit}
-              onResize={onResizeElement}
-              onResizeCommit={onResizeCommit}
-              onRotate={onRotateElement}
-              onRotateCommit={onRotateCommit}
-              onDelete={onDeleteElement}
-              onViewerClick={onViewerElementClick}
-            />
-          );
-        })}
+        {/* Elements: capa memoizada, ajena a pan/zoom/lazo (ver ElementsLayer) */}
+        {viewReady && <ElementsLayer
+          elements={floor.elements}
+          elementTypeDefs={elementTypeDefs}
+          selectedIds={selectedIds}
+          tool={tool}
+          zoom={zoom}
+          labelZoom={labelZoom}
+          svgRef={svgRef}
+          panZoomRef={panZoomRef}
+          snapEnabled={snapEnabled}
+          gridSize={gridSize}
+          palette={palette}
+          coarse={coarse}
+          statusMap={statusMap}
+          onSelect={onSelectElement}
+          onMove={onMoveElement}
+          onMoveCommit={onMoveCommit}
+          onResize={onResizeElement}
+          onResizeCommit={onResizeCommit}
+          onRotate={onRotateElement}
+          onRotateCommit={onRotateCommit}
+          onDelete={onDeleteElement}
+          onViewerClick={onViewerElementClick}
+        />}
 
         {/* Lasso rectangle */}
         {lasso && lasso.w > 0 && lasso.h > 0 && (
@@ -743,3 +769,9 @@ export function EditorCanvas({
     </>
   );
 }
+
+/**
+ * Memoizado: el editor se re-renderiza con cada paso de zoom (para el
+ * porcentaje de la barra) y eso no debe repintar el lienzo, que ya está al día.
+ */
+export const EditorCanvas = memo(EditorCanvasImpl);
