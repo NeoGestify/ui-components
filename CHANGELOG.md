@@ -67,6 +67,17 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: colores de estado configurables y leyenda
+
+Los colores de `elementStatus` salen ahora de la paleta
+(`palette.<tema>.statusColors`), que se fusiona clave a clave: se puede cambiar
+uno solo o añadir estados propios (`status: 'vip'` con
+`statusColors: { vip: '#d8b4fe' }`). `ElementStatus.status` admite cualquier
+texto además de los cuatro incluidos. Nueva prop `statusLegend`: una leyenda
+sobre el lienzo con los estados de la planta activa, su color y su recuento
+(etiquetas, esquina y recuentos configurables). Tipos nuevos exportados:
+`BuiltInStatus`, `StatusLegendOptions`. Los colores por defecto no cambian.
+
 ### `VenueMapEditor`: nombre del mapa editable
 
 El nombre del mapa (`VenueMap.name`) se muestra a la izquierda de las

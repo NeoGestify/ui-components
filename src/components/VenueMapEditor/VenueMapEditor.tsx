@@ -24,6 +24,8 @@ import { EditorCanvas } from './components/EditorCanvas';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { FloorTabs } from './components/FloorTabs';
 import { MapNameField } from './components/MapNameField';
+import { StatusLegend } from './components/StatusLegend';
+import { buildStatusMap, legendEntries } from './utils/status';
 import { bg, border } from '../../theme/tokens';
 import { useHistory } from './hooks/useHistory';
 import { useSelection } from './hooks/useSelection';
@@ -259,6 +261,7 @@ export function VenueMapEditor({
   readOnly = false,
   fixed = false,
   elementStatus,
+  statusLegend,
   onElementClick,
   onElementTypeClick,
   theme: themeSetting = 'auto',
@@ -1061,16 +1064,23 @@ export function VenueMapEditor({
   const hasViewerHandlers = !!(onElementClick || onElementTypeClick);
 
   // ── Status map ───────────────────────────────────────────────────────────
-  const statusMap = useMemo(() => {
-    const fills: Record<string, string | undefined> = theme === 'dark'
-      ? { occupied: '#b91c1c', reserved: '#a16207', disabled: '#475569' }
-      : { occupied: '#fca5a5', reserved: '#fde68a', disabled: '#d1d5db' };
-    const m = new Map<string, { fill?: string; tooltip?: string }>();
-    (elementStatus ?? []).forEach(st => {
-      m.set(st.elementId, { fill: fills[st.status], tooltip: st.tooltip });
-    });
-    return m;
-  }, [elementStatus, theme]);
+  // Los colores salen de la paleta (`palette.<tema>.statusColors`).
+  const statusMap = useMemo(
+    () => buildStatusMap(elementStatus, palette.statusColors),
+    [elementStatus, palette.statusColors],
+  );
+
+  // Leyenda: estados presentes en la planta activa.
+  const legendOpts = typeof statusLegend === 'object' ? statusLegend : null;
+  const legend = useMemo(() => {
+    if (!statusLegend || !activeFloor) return [];
+    return legendEntries(
+      elementStatus,
+      new Set(activeFloor.elements.map(e => e.id)),
+      palette.statusColors,
+      typeof statusLegend === 'object' ? statusLegend.labels : undefined,
+    );
+  }, [statusLegend, activeFloor, elementStatus, palette.statusColors]);
 
   // ── Selected elements ────────────────────────────────────────────────────
   const selectedElements = activeFloor
@@ -1401,6 +1411,15 @@ export function VenueMapEditor({
               onRegisterZoomBy={registerZoomBy}
               onRegisterResetView={registerResetView}
               layoutSignal={layoutSignal}
+            />
+          )}
+
+          {statusLegend && (
+            <StatusLegend
+              entries={legend}
+              position={legendOpts?.position}
+              counts={legendOpts?.counts}
+              neutralStroke={palette.artboardStroke}
             />
           )}
 

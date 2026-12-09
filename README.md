@@ -2549,7 +2549,10 @@ function App() {
 | `readOnly` | `boolean` | `false` | Read-only mode (editing disabled) |
 | `fixed` | `boolean` | `false` | Read-only + hides the toolbar |
 | `containment` | `'full' \| 'center' \| 'none'` | `'full'` | Map collision — how elements are kept inside the floor (see below) |
-| `elementStatus` | `ElementStatus[]` | — | Visual statuses per element |
+| `elementStatus` | `ElementStatus[]` | — | Visual statuses per element (built-in or custom; colors from `palette.statusColors`) |
+| `statusLegend` | `boolean \| StatusLegendOptions` | — | Legend of the statuses on the active floor, with counts (`labels`, `position`, `counts`) |
+| `smartGuides` | `boolean` | `true` | Snap and guide lines while dragging |
+| `measureUnit` | `MeasureUnit` | — | Unit for wall lengths, e.g. `{ unitsPer: 50, suffix: 'm' }` |
 | `onElementClick` | `(el: MapElement) => void` | — | Generic click |
 | `onElementTypeClick` | `Record<string, (el: MapElement) => void>` | — | Click per type |
 | `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Editor theme (see below) |
@@ -2639,6 +2642,9 @@ const statuses: ElementStatus[] = [
 <VenueMapViewer
   initialMap={myMap}
   elementStatus={statuses}
+  // Colors per status come from the palette; add your own statuses there.
+  palette={{ light: { statusColors: { vip: '#d8b4fe' } }, dark: { statusColors: { vip: '#7e22ce' } } }}
+  statusLegend={{ labels: { vip: 'VIP area' } }}
   onElementTypeClick={{
     TABLE_ROUND: (el) => openReservation(el.id),
     TABLE_RECT: (el) => openReservation(el.id),

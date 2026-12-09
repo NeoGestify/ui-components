@@ -16,6 +16,7 @@ import { Formularios } from './demos/Formularios';
 import { Tablas } from './demos/Tablas';
 import { Estructura } from './demos/Estructura';
 import { ContadorRenders, registrarCommit, mapaDePrueba } from './demos/ContadorRenders';
+import { EstadosLeyenda } from './demos/EstadosLeyenda';
 
 // ─── Demo «elemento clickeable» ────────────────────────────────────────────────
 // El tipo INFO trae `clickable: true` por defecto: en el visor responde al clic;
@@ -820,6 +821,18 @@ function App() {
               </pre>
             </details>
           )}
+        </section>
+
+        {/* Estados con colores de la paleta y leyenda */}
+        <section className="mb-8 sm:mb-12 bg-white dark:bg-gray-800 rounded-lg shadow-lg p-4 sm:p-6">
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-2">
+            Estados y leyenda (visor)
+          </h2>
+          <p className="text-gray-500 dark:text-gray-400 text-sm mb-4">
+            Los colores salen de <code>palette.statusColors</code>; «vip» es un estado
+            propio con su color y su etiqueta. La leyenda cuenta los de la planta.
+          </p>
+          <EstadosLeyenda />
         </section>
 
         {/* Clickable element demo */}

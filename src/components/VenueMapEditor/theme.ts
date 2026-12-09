@@ -32,6 +32,12 @@ export interface VenuePalette {
   previewFill: string;
   /** Guías inteligentes que aparecen al arrastrar. */
   guide: string;
+  /**
+   * Relleno de los elementos según su estado (`elementStatus`). Admite
+   * estados propios además de los incluidos: `{ vip: '#c084fc' }`. Un estado
+   * sin color (por defecto `free`) conserva el color de su tipo.
+   */
+  statusColors: Record<string, string>;
 }
 
 const LIGHT: VenuePalette = {
@@ -55,6 +61,7 @@ const LIGHT: VenuePalette = {
   label: '#1e293b',
   previewFill: '#94a3b8',
   guide: '#f43f5e',
+  statusColors: { occupied: '#fca5a5', reserved: '#fde68a', disabled: '#d1d5db' },
 };
 
 const DARK: VenuePalette = {
@@ -78,6 +85,7 @@ const DARK: VenuePalette = {
   label: '#e2e8f0',
   previewFill: '#64748b',
   guide: '#fb7185',
+  statusColors: { occupied: '#b91c1c', reserved: '#a16207', disabled: '#475569' },
 };
 
 export const VENUE_PALETTES: Record<VenueTheme, VenuePalette> = {
@@ -93,7 +101,8 @@ export interface VenuePaletteOverride {
 
 /**
  * Mezcla la paleta por defecto de `theme` con lo que indique el consumidor.
- * `wallMaterials` se fusiona material a material para poder redefinir solo uno.
+ * `wallMaterials` y `statusColors` se fusionan clave a clave para poder
+ * redefinir solo una.
  */
 export function resolvePalette(theme: VenueTheme, override?: VenuePaletteOverride): VenuePalette {
   const base = VENUE_PALETTES[theme];
@@ -105,6 +114,9 @@ export function resolvePalette(theme: VenueTheme, override?: VenuePaletteOverrid
     wallMaterials: patch.wallMaterials
       ? { ...base.wallMaterials, ...patch.wallMaterials }
       : base.wallMaterials,
+    statusColors: patch.statusColors
+      ? { ...base.statusColors, ...patch.statusColors }
+      : base.statusColors,
   };
 }
 

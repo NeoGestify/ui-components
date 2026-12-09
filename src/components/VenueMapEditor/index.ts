@@ -19,6 +19,8 @@ export type {
   ElementGroup,
   ElementLibrary,
   ElementStatus,
+  BuiltInStatus,
+  StatusLegendOptions,
   VenueMapEditorProps,
   VenueMapViewerProps,
 } from './types';

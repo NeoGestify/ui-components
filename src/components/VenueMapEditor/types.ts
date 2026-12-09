@@ -188,10 +188,28 @@ export type ElementLibrary = Record<string, ElementGroup>;
 
 // ─── Viewer status ────────────────────────────────────────────────────────────
 
+/** Estados incluidos, con color y etiqueta por defecto. */
+export type BuiltInStatus = 'free' | 'occupied' | 'reserved' | 'disabled';
+
 export interface ElementStatus {
   elementId: string;
-  status: 'free' | 'occupied' | 'reserved' | 'disabled';
+  /**
+   * Uno de los estados incluidos o uno propio (p. ej. `'vip'`). El color sale
+   * de `palette.<tema>.statusColors[status]`; uno propio sin color en la
+   * paleta conserva el color del tipo.
+   */
+  status: BuiltInStatus | (string & Record<never, never>);
   tooltip?: string;
+}
+
+/** Leyenda de estados sobre el lienzo. */
+export interface StatusLegendOptions {
+  /** Etiqueta de cada estado (por defecto: Libre, Ocupado, Reservado, No disponible). */
+  labels?: Record<string, string>;
+  /** Esquina del lienzo (por defecto abajo a la izquierda). */
+  position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  /** Mostrar cuántos elementos de la planta hay en cada estado (por defecto sí). */
+  counts?: boolean;
 }
 
 // ─── Editor props ─────────────────────────────────────────────────────────────
@@ -263,6 +281,12 @@ export interface VenueMapEditorProps {
   /** Viewer-only mode: pan and zoom are allowed but nothing can be edited. */
   fixed?: boolean;
   elementStatus?: ElementStatus[];
+  /**
+   * Muestra una leyenda con los estados presentes en la planta activa, su
+   * color y cuántos elementos hay en cada uno. `true` para la leyenda por
+   * defecto, o un objeto para cambiar etiquetas, posición o recuentos.
+   */
+  statusLegend?: boolean | StatusLegendOptions;
   onElementClick?: (element: MapElement) => void;
   /**
    * Per-type click handlers active in viewer/fixed mode.
