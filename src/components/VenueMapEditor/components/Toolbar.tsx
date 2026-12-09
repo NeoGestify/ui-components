@@ -3,8 +3,10 @@ import type { ReactNode } from 'react';
 import {
   IconCursor, IconGrid, IconHand, IconReset, IconZoomIn, IconZoomOut,
   IconUndo, IconRedo, IconPlace, IconErase, IconWall,
-  IconDownload, IconUpload, IconLayers,
+  IconDownload, IconUpload, IconLayers, IconGridBlock,
 } from '../../icons';
+import { PLACE_GAP_MAX, PLACE_GRID_MAX } from '../utils/placement';
+import type { PlaceGrid } from '../utils/placement';
 import type { ToolMode, ElementTypeDef, AreaShape } from '../types';
 import { parseSvgMarkup } from '../utils/svgParser';
 import { motion } from '../../../theme/motion';
@@ -86,6 +88,9 @@ interface ToolbarProps {
   paletteGroups: PaletteGroup[];
   activePlaceTypeId: string | null;
   onActivePlaceTypeChange: (id: string) => void;
+  /** Bloque de colocación (filas × columnas y separación). */
+  placeGrid?: PlaceGrid;
+  onPlaceGridChange?: (grid: PlaceGrid) => void;
   areaShape?: AreaShape;
   onToggleAreaShape?: () => void;
   onExportMap?: () => void;
@@ -98,6 +103,75 @@ interface ToolbarProps {
   tight?: boolean;
   /** Puntero grueso: botones más grandes. */
   coarse?: boolean;
+}
+
+// ─── Bloque de colocación ─────────────────────────────────────────────────────
+
+/**
+ * Entero con borrador local: se confirma al salir o con Enter, para que
+ * vaciar el campo o teclear «12» no pase por valores intermedios.
+ */
+function IntField({ label, value, min, max, onChange, width = 'w-10' }: {
+  label: string; value: number; min: number; max: number;
+  onChange: (v: number) => void; width?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const n = Number(draft);
+    setDraft(null);
+    if (draft.trim() !== '' && Number.isFinite(n)) {
+      const v = Math.min(max, Math.max(min, Math.round(n)));
+      if (v !== value) onChange(v);
+    }
+  };
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      aria-label={label}
+      title={label}
+      min={min}
+      max={max}
+      value={draft ?? String(value)}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={e => {
+        if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === 'Escape') { e.preventDefault(); setDraft(null); e.currentTarget.blur(); }
+      }}
+      className={cn(
+        width, `border ${border.subtle} rounded px-1 py-0.5 text-xs text-center tabular-nums`,
+        `${text.muted} ${bg.surface} [color-scheme:light] dark:[color-scheme:dark]`,
+        FOCUS_CLS,
+      )}
+    />
+  );
+}
+
+function PlaceGridControls({ grid, onChange }: { grid: PlaceGrid; onChange: (g: PlaceGrid) => void }) {
+  const count = grid.rows * grid.cols;
+  return (
+    <div
+      role="group"
+      aria-label="Colocar en bloque"
+      className={`flex items-center gap-1 shrink-0 pl-2 ml-auto border-l ${border.subtle} text-xs ${text.faint}`}
+    >
+      <span title="Un clic coloca un bloque de filas × columnas" className="flex items-center">
+        <IconGridBlock className="w-3.5 h-3.5" />
+      </span>
+      <IntField label="Filas" value={grid.rows} min={1} max={PLACE_GRID_MAX} onChange={rows => onChange({ ...grid, rows })} />
+      <span aria-hidden>×</span>
+      <IntField label="Columnas" value={grid.cols} min={1} max={PLACE_GRID_MAX} onChange={cols => onChange({ ...grid, cols })} />
+      {count > 1 && (
+        <>
+          <span className="ml-1">sep.</span>
+          <IntField label="Separación" value={grid.gap} min={0} max={PLACE_GAP_MAX} onChange={gap => onChange({ ...grid, gap })} width="w-12" />
+          <span className="tabular-nums" aria-live="polite">= {count}</span>
+        </>
+      )}
+    </div>
+  );
 }
 
 // ─── TypeChip ─────────────────────────────────────────────────────────────────
@@ -175,6 +249,8 @@ export function Toolbar({
   paletteGroups,
   activePlaceTypeId,
   onActivePlaceTypeChange,
+  placeGrid,
+  onPlaceGridChange,
   areaShape,
   onToggleAreaShape,
   onExportMap,
@@ -348,6 +424,9 @@ export function Toolbar({
                   onClick={() => onActivePlaceTypeChange(typeDef.id)}
                 />
               ))}
+              {placeGrid && onPlaceGridChange && (
+                <PlaceGridControls grid={placeGrid} onChange={onPlaceGridChange} />
+              )}
             </div>
           )}
         </div>

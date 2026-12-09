@@ -67,6 +67,14 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: colocar en bloque (filas × columnas)
+
+Con la herramienta Colocar, la barra de la paleta tiene «Filas × Columnas» y
+«Separación». Un clic coloca el bloque entero centrado en el cursor (hasta
+50 × 50), metido en el suelo como una pieza, y queda seleccionado. Una silueta
+muestra el bloque bajo el cursor antes de colocarlo. Es un solo paso de
+deshacer. Con 1 × 1 todo funciona como antes.
+
 ### `VenueMapEditor`: mover, girar y escalar varios elementos a la vez
 
 Con varios elementos seleccionados, arrastrar uno ya no mueve solo ese: se

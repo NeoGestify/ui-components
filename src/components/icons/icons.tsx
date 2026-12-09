@@ -694,6 +694,23 @@ export function IconLayers({ className }: Props) {
     );
 }
 
+/** Bloque de filas × columnas (colocar varios elementos de un clic). */
+export function IconGridBlock({ className }: Props) {
+    return (
+        <svg viewBox="0 0 16 16" className={className} fill="currentColor">
+            <rect x="1" y="1" width="4" height="4" rx="1" />
+            <rect x="6" y="1" width="4" height="4" rx="1" />
+            <rect x="11" y="1" width="4" height="4" rx="1" />
+            <rect x="1" y="6" width="4" height="4" rx="1" />
+            <rect x="6" y="6" width="4" height="4" rx="1" />
+            <rect x="11" y="6" width="4" height="4" rx="1" />
+            <rect x="1" y="11" width="4" height="4" rx="1" opacity=".45" />
+            <rect x="6" y="11" width="4" height="4" rx="1" opacity=".45" />
+            <rect x="11" y="11" width="4" height="4" rx="1" opacity=".45" />
+        </svg>
+    );
+}
+
 export function ChevronDownIcon({ className }: Props) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24">

@@ -31,6 +31,8 @@ import { isClickable } from './utils/interaction';
 import { readVenueMapJson, readLibraryJson } from './utils/mapSchema';
 import { containGroup, translateGroup } from './utils/groupTransform';
 import type { ElementGeom } from './utils/groupTransform';
+import { DEFAULT_PLACE_GRID, gridBlock, normalizePlaceGrid } from './utils/placement';
+import type { PlaceGrid } from './utils/placement';
 import { cn } from '../../internal/cn';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -274,6 +276,9 @@ export function VenueMapEditor({
   const [showGrid, setShowGrid] = useState(showGridProp);
   const [zoom, setZoom] = useState(1);
   const [activePlaceTypeId, setActivePlaceTypeId] = useState<string | null>(null);
+  // Bloque de colocación: un clic coloca `rows × cols` elementos.
+  const [placeGrid, setPlaceGrid] = useState<PlaceGrid>(DEFAULT_PLACE_GRID);
+  const handlePlaceGridChange = useCallback((g: PlaceGrid) => setPlaceGrid(normalizePlaceGrid(g)), []);
   const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
 
   // ── Avisos (importación de mapas y librerías) ────────────────────────────
@@ -798,29 +803,20 @@ export function VenueMapEditor({
         if (pts.length >= 3 && !pointInPolygon(canvasX, canvasY, pts)) return;
       }
 
-      const { x, y } = containToFloor(
-        canvasX - typeDef.defaultWidth / 2,
-        canvasY - typeDef.defaultHeight / 2,
-        typeDef.defaultWidth,
-        typeDef.defaultHeight,
-        0,
+      // Bloque `rows × cols` centrado en el clic (1 × 1 = un elemento), metido
+      // en el suelo como una pieza para no descolocar sus filas.
+      const cells = gridBlock(typeDef.defaultWidth, typeDef.defaultHeight, placeGrid, canvasX, canvasY);
+      const placed = containGroup(
+        cells.map(c => ({ id: genId(), x: c.x, y: c.y, width: c.width, height: c.height, rotation: 0 })),
         area,
         containment,
       );
-
-      const newEl: MapElement = {
-        id: genId(),
-        type: activePlaceTypeId,
-        x,
-        y,
-        width: typeDef.defaultWidth,
-        height: typeDef.defaultHeight,
-        rotation: 0,
-      };
-      pushFloor(f => ({ ...f, elements: [...f.elements, newEl] }));
-      select(newEl.id, false);
+      const newEls: MapElement[] = placed.map(g => ({ ...g, type: activePlaceTypeId }));
+      pushFloor(f => ({ ...f, elements: [...f.elements, ...newEls] }));
+      if (newEls.length === 1) select(newEls[0].id, false);
+      else selectSet(newEls.map(e => e.id));
     },
-    [activeFloorId, activePlaceTypeId, elementTypeDefs, pushFloor, select, containment],
+    [activeFloorId, activePlaceTypeId, elementTypeDefs, pushFloor, select, selectSet, containment, placeGrid],
   );
 
   const handleChangeLabel = useCallback(
@@ -1026,6 +1022,15 @@ export function VenueMapEditor({
   };
 
   const activeAreaShape: AreaShape | undefined = activeFloor?.area.shape;
+
+  // Silueta del bloque a colocar (el lienzo la dibuja bajo el cursor).
+  const placeTypeDef = activePlaceTypeId ? elementTypeDefs.get(activePlaceTypeId) : undefined;
+  const placePreview = useMemo(
+    () => (tool === 'PLACE' && placeTypeDef
+      ? gridBlock(placeTypeDef.defaultWidth, placeTypeDef.defaultHeight, placeGrid, 0, 0)
+      : null),
+    [tool, placeTypeDef, placeGrid],
+  );
   const selectedWall = activeFloor?.walls.find(w => w.id === selectedWallId) ?? null;
 
   // Todo lo que altera el tamaño del lienzo. Al cambiar, el lienzo se
@@ -1093,6 +1098,8 @@ export function VenueMapEditor({
           paletteGroups={paletteGroups}
           activePlaceTypeId={activePlaceTypeId}
           onActivePlaceTypeChange={setActivePlaceTypeId}
+          placeGrid={placeGrid}
+          onPlaceGridChange={handlePlaceGridChange}
           areaShape={activeAreaShape}
           onToggleAreaShape={handleToggleAreaShape}
           onExportMap={handleExportMap}
@@ -1153,6 +1160,7 @@ export function VenueMapEditor({
               onGroupTransform={handleGroupTransform}
               onGroupTransformCommit={handleGroupTransformCommit}
               onPlaceElement={handlePlaceElement}
+              placePreview={placePreview}
               onAddWall={handleAddWall}
               onDeleteWall={handleDeleteWall}
               onViewerElementClick={effectiveReadOnly && hasViewerHandlers ? handleViewerElementClick : undefined}

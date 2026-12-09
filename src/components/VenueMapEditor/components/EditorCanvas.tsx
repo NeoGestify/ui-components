@@ -14,6 +14,7 @@ import { WallLayer } from './WallLayer';
 import { ElementsLayer } from './ElementsLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import type { ElementGeom } from '../utils/groupTransform';
+import type { BlockCell } from '../utils/placement';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -119,6 +120,11 @@ interface EditorCanvasProps {
   /** Fin del giro o escala del grupo. */
   onGroupTransformCommit?: (next: ElementGeom[]) => void;
   onPlaceElement: (canvasX: number, canvasY: number) => void;
+  /**
+   * Celdas del bloque que se colocará, relativas a su centro. Con la
+   * herramienta Colocar se dibujan bajo el cursor como silueta.
+   */
+  placePreview?: BlockCell[] | null;
   /** Devuelve el id del nodo final, para poder encadenar la siguiente pared. */
   onAddWall?: (x1: number, y1: number, x2: number, y2: number,
                snapStartId: string | null, snapEndId: string | null) => string | undefined;
@@ -167,6 +173,7 @@ function EditorCanvasImpl({
   onGroupTransform,
   onGroupTransformCommit,
   onPlaceElement,
+  placePreview,
   onAddWall,
   onDeleteWall,
   onViewerElementClick,
@@ -199,6 +206,8 @@ function EditorCanvasImpl({
 
   // ── Lasso state ─────────────────────────────────────────────────────────────
   const [lasso, setLasso] = useState<LassoRect | null>(null);
+  // Punto del lienzo bajo el cursor con la herramienta Colocar (silueta).
+  const [placeHover, setPlaceHover] = useState<{ x: number; y: number } | null>(null);
   const lassoStart = useRef<{ cx: number; cy: number; additive: boolean } | null>(null);
 
   // ── Gesto de dos dedos (pinch-zoom + pan) ───────────────────────────────────
@@ -521,6 +530,11 @@ function EditorCanvasImpl({
     const raw = toCanvas(e.clientX, e.clientY);
     const { x: cx, y: cy } = snapPoint(raw.x, raw.y, gridSize, snapEnabled);
 
+    if (tool === 'PLACE') {
+      if (e.pointerType !== 'touch') setPlaceHover(prev => (prev && prev.x === cx && prev.y === cy ? prev : { x: cx, y: cy }));
+      return;
+    }
+
     if (tool === 'WALL' && wallDraw) {
       const snapNode = findSnapNode(cx, cy, wallDraw.snapStartNode?.id ?? null);
       setWallDraw(prev => prev
@@ -631,6 +645,7 @@ function EditorCanvasImpl({
       onPointerMove={handleSvgPointerMove}
       onPointerUp={handleSvgPointerUp}
       onPointerCancel={handleSvgPointerCancel}
+      onPointerLeave={() => setPlaceHover(null)}
       onContextMenu={handleContextMenu}
     >
       {/* `--vme-zoom` permite a los elementos ajustar el texto al zoom por CSS,
@@ -718,6 +733,22 @@ function EditorCanvasImpl({
           onDelete={onDeleteElement}
           onViewerClick={onViewerElementClick}
         />}
+
+        {/* Silueta del bloque a colocar */}
+        {tool === 'PLACE' && placeHover && placePreview && placePreview.length > 0 && (
+          <g
+            data-vme-place-preview=""
+            transform={`translate(${placeHover.x}, ${placeHover.y})`}
+            fill={palette.accent} fillOpacity={0.12}
+            stroke={palette.accent} strokeWidth={1 / zoom}
+            strokeDasharray={`${4 / zoom},${3 / zoom}`}
+            style={{ pointerEvents: 'none' }}
+          >
+            {placePreview.map(c => (
+              <rect key={`${c.row}-${c.col}`} x={c.x} y={c.y} width={c.width} height={c.height} rx={2} />
+            ))}
+          </g>
+        )}
 
         {/* Recuadro de la selección múltiple (girar / escalar el grupo) */}
         {showGroupBox && onGroupTransform && onGroupTransformCommit && (
