@@ -2556,6 +2556,7 @@ function App() {
 | `searchable` | `boolean` | editor: `true`, viewer: `false` | Element search (label or type, all floors) next to the floor tabs; also `Ctrl+F` |
 | `measureUnit` | `MeasureUnit` | — | Unit for wall lengths, e.g. `{ unitsPer: 50, suffix: 'm' }` |
 | `onElementClick` | `(el: MapElement) => void` | — | Generic click |
+| `onElementHover` | `(el: MapElement \| null) => void` | — | Mouse enters an element (`null` when it leaves all of them). Works in editor and viewer, with any element; not fired by touch or while dragging |
 | `onElementTypeClick` | `Record<string, (el: MapElement) => void>` | — | Click per type |
 | `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Editor theme (see below) |
 | `className` | `string` | — | Extra classes for the root container |

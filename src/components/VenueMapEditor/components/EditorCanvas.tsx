@@ -18,6 +18,7 @@ import type { BlockCell } from '../utils/placement';
 import type { Guide } from '../utils/guides';
 import { constrainAngle, formatLength, segmentAngle } from '../utils/measure';
 import type { MeasureUnit } from '../utils/measure';
+import { elementAt } from '../utils/hitTest';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -147,6 +148,12 @@ interface EditorCanvasProps {
    */
   focusRequest?: { id: string; seq: number } | null;
   /**
+   * El ratón entra en un elemento (su id) o sale de todos (`null`). Se detecta
+   * por posición, no con eventos de cada elemento: así funciona también con
+   * los elementos inertes del visor y sin tocar los nodos.
+   */
+  onElementHover?: (id: string | null) => void;
+  /**
    * Cambia cuando cambia la disposición del editor (tamaño del contenedor,
    * modo compacto, panel abierto). Dispara el re-encuadre automático.
    */
@@ -196,6 +203,7 @@ function EditorCanvasImpl({
   onRegisterResetView,
   onRegisterFitView,
   focusRequest,
+  onElementHover,
   layoutSignal,
 }: EditorCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -385,6 +393,20 @@ function EditorCanvasImpl({
     const raf = requestAnimationFrame(() => { if (!pendingFocus.current) fitView(); });
     return () => cancelAnimationFrame(raf);
   }, [fitView]);
+
+  // ── Hover ───────────────────────────────────────────────────────────────────
+  const hoverIdRef = useRef<string | null>(null);
+  const isRoundType = useCallback(
+    (type: string) => elementTypeDefs.get(type)?.shape === 'circle',
+    [elementTypeDefs],
+  );
+  // Al desmontarse (cambio de planta) con un elemento bajo el ratón, se avisa
+  // de que ya no lo está.
+  const onHoverRef = useRef(onElementHover);
+  onHoverRef.current = onElementHover;
+  useEffect(() => () => {
+    if (hoverIdRef.current !== null) onHoverRef.current?.(null);
+  }, []);
 
   // ── Enfoque de un elemento ──────────────────────────────────────────────────
   // Elemento resaltado tras un enfoque (anillo que late ~2 s).
@@ -596,6 +618,18 @@ function EditorCanvasImpl({
     handlePanPointerMove(e);
 
     const raw = toCanvas(e.clientX, e.clientY);
+
+    // Hover: solo con ratón/lápiz y sin botones pulsados (no durante un
+    // arrastre, un lazo o un pan).
+    if (onElementHover && e.pointerType !== 'touch') {
+      const hit = e.buttons === 0
+        ? elementAt(floorRef.current.elements, raw.x, raw.y, isRoundType)?.id ?? null
+        : hoverIdRef.current;
+      if (hit !== hoverIdRef.current) {
+        hoverIdRef.current = hit;
+        onElementHover(hit);
+      }
+    }
     const { x: cx, y: cy } = snapPoint(raw.x, raw.y, gridSize, snapEnabled);
 
     if (tool === 'PLACE') {
@@ -619,7 +653,7 @@ function EditorCanvasImpl({
       setLasso({ x: lx, y: ly, w: Math.abs(cx - lassoStart.current.cx), h: Math.abs(cy - lassoStart.current.cy) });
     }
   }, [handlePanPointerMove, tool, toCanvas, gridSize, snapEnabled, wallDraw, findSnapNode,
-      readPinch, gesture]);
+      readPinch, gesture, onElementHover, isRoundType]);
 
   const handleSvgPointerUp = useCallback((e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'touch') touchPoints.current.delete(e.pointerId);
@@ -729,7 +763,10 @@ function EditorCanvasImpl({
       onPointerMove={handleSvgPointerMove}
       onPointerUp={handleSvgPointerUp}
       onPointerCancel={handleSvgPointerCancel}
-      onPointerLeave={() => setPlaceHover(null)}
+      onPointerLeave={() => {
+        setPlaceHover(null);
+        if (hoverIdRef.current !== null) { hoverIdRef.current = null; onElementHover?.(null); }
+      }}
       onContextMenu={handleContextMenu}
     >
       {/* `--vme-zoom` permite a los elementos ajustar el texto al zoom por CSS,

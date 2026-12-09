@@ -67,6 +67,16 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: `onElementHover`
+
+Nueva prop `onElementHover(element | null)`: avisa cuando el ratón entra en un
+elemento y cuando sale de todos. Funciona en el editor y en el visor, con
+cualquier elemento (también los no `clickable`, que en el visor no reciben
+eventos), respeta el giro y la forma redonda, y devuelve el de más arriba. No
+se dispara con el dedo ni durante un arrastre. Se detecta por posición en el
+lienzo, sin eventos en cada elemento: ~0,02 ms por movimiento con 2.000
+elementos, y nada si no se usa la prop.
+
 ### `VenueMapEditor`: buscar y enfocar elementos
 
 Nueva prop `focusElementId`: al cambiar, el editor o el visor va a la planta del

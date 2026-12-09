@@ -31,6 +31,7 @@ export function EstadosLeyenda() {
     [mapa],
   );
   const [foco, setFoco] = useState<string | null>(null);
+  const [encima, setEncima] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-2">
     <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
@@ -47,10 +48,14 @@ export function EstadosLeyenda() {
           return <option key={id} value={id}>{el.label}</option>;
         })}
       </select>
+      <span data-demo-hover="" className="ml-auto">
+        {encima ? <>Encima de: <strong>{encima}</strong></> : 'Pasa el ratón por un asiento (onElementHover)'}
+      </span>
     </label>
     <div className="rounded border dark:border-gray-700 overflow-hidden">
       <VenueMapViewer
         focusElementId={foco}
+        onElementHover={el => setEncima(el ? `${el.label} · ${estados.find(s => s.elementId === el.id)?.status ?? '—'}` : null)}
         searchable
         height="360px"
         initialMap={mapa}

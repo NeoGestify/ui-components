@@ -266,6 +266,7 @@ export function VenueMapEditor({
   statusLegend,
   focusElementId,
   searchable: searchableProp,
+  onElementHover,
   onElementClick,
   onElementTypeClick,
   theme: themeSetting = 'auto',
@@ -560,6 +561,14 @@ export function VenueMapEditor({
     });
     setActiveFloorId(id);
   }, [push]);
+
+  // El manejador del consumidor va en un ref (suele ser una función en línea).
+  const onElementHoverRef = useRef(onElementHover);
+  onElementHoverRef.current = onElementHover;
+  const handleHover = useCallback((id: string | null) => {
+    const floor = findFloor(mapRef.current, activeFloorId);
+    onElementHoverRef.current?.(id ? floor?.elements.find(e => e.id === id) ?? null : null);
+  }, [activeFloorId]);
 
   const typeLabel = useCallback((t: string) => elementTypeDefs.get(t)?.label ?? t, [elementTypeDefs]);
 
@@ -1458,6 +1467,7 @@ export function VenueMapEditor({
               onRegisterZoomBy={registerZoomBy}
               onRegisterResetView={registerResetView}
               layoutSignal={layoutSignal}
+              onElementHover={onElementHover ? handleHover : undefined}
               focusRequest={focusRequest?.id && activeFloor.elements.some(e => e.id === focusRequest.id) ? focusRequest : null}
             />
           )}

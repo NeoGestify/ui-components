@@ -301,6 +301,12 @@ export interface VenueMapEditorProps {
   searchable?: boolean;
   onElementClick?: (element: MapElement) => void;
   /**
+   * El ratón entra en un elemento (o sale de todos: `null`). Funciona en el
+   * editor y en el visor, con cualquier elemento (también los no
+   * `clickable`); no se dispara con el dedo ni mientras se arrastra.
+   */
+  onElementHover?: (element: MapElement | null) => void;
+  /**
    * Per-type click handlers active in viewer/fixed mode.
    * Keys are element type IDs (e.g. `'TABLE_ROUND'`).
    * When an element is clicked, its type-specific handler fires first;
