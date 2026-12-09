@@ -15,6 +15,7 @@ import { ElementsLayer } from './ElementsLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import type { ElementGeom } from '../utils/groupTransform';
 import type { BlockCell } from '../utils/placement';
+import type { Guide } from '../utils/guides';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -125,6 +126,8 @@ interface EditorCanvasProps {
    * herramienta Colocar se dibujan bajo el cursor como silueta.
    */
   placePreview?: BlockCell[] | null;
+  /** Guías inteligentes del arrastre en curso. */
+  guides?: readonly Guide[];
   /** Devuelve el id del nodo final, para poder encadenar la siguiente pared. */
   onAddWall?: (x1: number, y1: number, x2: number, y2: number,
                snapStartId: string | null, snapEndId: string | null) => string | undefined;
@@ -174,6 +177,7 @@ function EditorCanvasImpl({
   onGroupTransformCommit,
   onPlaceElement,
   placePreview,
+  guides,
   onAddWall,
   onDeleteWall,
   onViewerElementClick,
@@ -735,6 +739,18 @@ function EditorCanvasImpl({
           onDelete={onDeleteElement}
           onViewerClick={onViewerElementClick}
         />}
+
+        {/* Guías inteligentes del arrastre */}
+        {guides && guides.length > 0 && (
+          <g data-vme-guides="" stroke={palette.guide} strokeWidth={1 / zoom} style={{ pointerEvents: 'none' }}>
+            {guides.map(g => {
+              const ext = 8 / zoom;
+              return g.axis === 'x'
+                ? <line key={`x${g.pos}`} x1={g.pos} x2={g.pos} y1={g.from - ext} y2={g.to + ext} />
+                : <line key={`y${g.pos}`} y1={g.pos} y2={g.pos} x1={g.from - ext} x2={g.to + ext} />;
+            })}
+          </g>
+        )}
 
         {/* Silueta del bloque a colocar */}
         {tool === 'PLACE' && placeHover && placePreview && placePreview.length > 0 && (

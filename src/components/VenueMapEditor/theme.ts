@@ -30,6 +30,8 @@ export interface VenuePalette {
   label: string;
   /** Trazo del preview de pared en construcción. */
   previewFill: string;
+  /** Guías inteligentes que aparecen al arrastrar. */
+  guide: string;
 }
 
 const LIGHT: VenuePalette = {
@@ -52,6 +54,7 @@ const LIGHT: VenuePalette = {
   handleFill: '#ffffff',
   label: '#1e293b',
   previewFill: '#94a3b8',
+  guide: '#f43f5e',
 };
 
 const DARK: VenuePalette = {
@@ -74,6 +77,7 @@ const DARK: VenuePalette = {
   handleFill: '#0f172a',
   label: '#e2e8f0',
   previewFill: '#64748b',
+  guide: '#fb7185',
 };
 
 export const VENUE_PALETTES: Record<VenueTheme, VenuePalette> = {

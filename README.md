@@ -3111,6 +3111,10 @@ lasso or wall in progress, so a pinch can't be mistaken for a selection.
   them in reading order (rows top to bottom, each left to right): by rows
   (`A1, A2… B1…`) or sequential (`1, 2, 3…`, with an optional prefix such as
   `Mesa `), from any starting number, with a preview.
+- **Smart guides**: while dragging one element or a group, its edges and
+  center snap to those of other elements and of the floor when they're within
+  6 screen pixels, and pink guide lines show the alignment. Hold `Alt` while
+  dragging to move freely; turn them off entirely with `smartGuides={false}`.
 - **Lock**: the panel's *Bloquear* button (or `Ctrl+Shift+L`) locks elements.
   A locked element can still be selected with a click (to unlock it or edit its
   fields in the panel), but it can't be dragged, rotated, resized, erased or

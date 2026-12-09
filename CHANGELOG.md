@@ -67,6 +67,15 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: guías inteligentes
+
+Al arrastrar un elemento o un grupo, sus bordes y su centro se enganchan a los
+de los demás elementos y del suelo cuando están a menos de 6 px de pantalla, y
+se dibujan las guías (color nuevo `palette.guide`). Con `Alt` pulsado se mueve
+libremente; la prop `smartGuides={false}` las desactiva. Las huellas se
+guardan en caché por objeto: con 2.000 elementos el cálculo cuesta ~0,6 ms
+por fotograma.
+
 ### `VenueMapEditor`: bloquear elementos
 
 Nuevo campo opcional `MapElement.locked`. Un elemento bloqueado se selecciona

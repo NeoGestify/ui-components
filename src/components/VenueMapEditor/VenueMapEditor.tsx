@@ -26,10 +26,11 @@ import { FloorTabs } from './components/FloorTabs';
 import { useHistory } from './hooks/useHistory';
 import { useSelection } from './hooks/useSelection';
 import { genId } from './utils/idGen';
-import { containToFloor, pointInPolygon } from './utils/collision';
+import { boundsOf, containToFloor, elementFootprint, pointInPolygon } from './utils/collision';
+import type { Rect } from './utils/collision';
 import { isClickable } from './utils/interaction';
 import { readVenueMapJson, readLibraryJson } from './utils/mapSchema';
-import { containGroup, translateGroup } from './utils/groupTransform';
+import { containGroup, selectionBounds, translateGroup } from './utils/groupTransform';
 import type { ElementGeom } from './utils/groupTransform';
 import { DEFAULT_PLACE_GRID, gridBlock, normalizePlaceGrid } from './utils/placement';
 import type { PlaceGrid } from './utils/placement';
@@ -37,6 +38,8 @@ import { copyToClipboard, pasteFromClipboard } from './utils/clipboard';
 import type { ElementClipboard } from './utils/clipboard';
 import { reorderElements } from './utils/zOrder';
 import type { ZOrderOp } from './utils/zOrder';
+import { GUIDE_SNAP_PX, snapToGuides } from './utils/guides';
+import type { Guide } from './utils/guides';
 import { cn } from '../../internal/cn';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -130,6 +133,31 @@ const DEFAULT_WALL_THICKNESS = 8;
 const NODE_MERGE_DIST = 0.5;
 /** Tiempo que queda a la vista un aviso del editor (importación, librerías). */
 const NOTICE_MS = 6000;
+
+const NO_GUIDES: readonly Guide[] = [];
+
+/**
+ * Huella de cada elemento, en caché por objeto: durante un arrastre solo
+ * cambian los que se mueven, y el resto conserva su identidad (los cambios
+ * son inmutables), así que las guías no recalculan miles de giros por
+ * fotograma.
+ */
+const footprintCache = new WeakMap<MapElement, Rect>();
+function cachedFootprint(el: MapElement): Rect {
+  let f = footprintCache.get(el);
+  if (!f) { f = elementFootprint(el); footprintCache.set(el, f); }
+  return f;
+}
+
+/** Caja del suelo (rectángulo o polígono), objetivo de las guías. */
+function areaBounds(area: FloorArea): Rect | null {
+  if (area.shape === 'polygon') {
+    const pts = area.points ?? [];
+    return pts.length >= 3 ? boundsOf(pts) : null;
+  }
+  const { x = 0, y = 0, width = 0, height = 0 } = area;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
 
 function findFloor(map: VenueMap, floorId: string): Floor | undefined {
   return map.floors.find(f => f.id === floorId) ?? map.floors[0];
@@ -235,6 +263,7 @@ export function VenueMapEditor({
   palette: paletteOverride,
   className,
   containment = 'full',
+  smartGuides = true,
 }: VenueMapEditorProps) {
   const theme = useVenueTheme(themeSetting);
   const palette = useMemo(() => resolvePalette(theme, paletteOverride), [theme, paletteOverride]);
@@ -279,6 +308,25 @@ export function VenueMapEditor({
   const [tool, setTool] = useState<ToolMode>('SELECT');
   const [showGrid, setShowGrid] = useState(showGridProp);
   const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  // Guías inteligentes visibles durante un arrastre.
+  const [guides, setGuides] = useState<readonly Guide[]>(NO_GUIDES);
+  // Alt pulsado: desactiva las guías mientras se mantiene (se escucha en
+  // `window` porque durante el arrastre el foco puede estar en cualquier sitio).
+  const altHeldRef = useRef(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { altHeldRef.current = e.altKey; };
+    const onBlur = () => { altHeldRef.current = false; };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
   const [activePlaceTypeId, setActivePlaceTypeId] = useState<string | null>(null);
   // Bloque de colocación: un clic coloca `rows × cols` elementos.
   const [placeGrid, setPlaceGrid] = useState<PlaceGrid>(DEFAULT_PLACE_GRID);
@@ -687,14 +735,45 @@ export function VenueMapEditor({
     [containment],
   );
 
+  /**
+   * Ajuste por guías inteligentes del destino `(x, y)` del elemento `id` (o de
+   * su grupo): engancha la caja de lo que se mueve a los bordes y centros de
+   * los demás elementos y del suelo.
+   */
+  const snapMove = useCallback(
+    (id: string, x: number, y: number): { x: number; y: number; guides: readonly Guide[] } => {
+      const floor = findFloor(mapRef.current, activeFloorId);
+      const el = floor?.elements.find(e => e.id === id);
+      if (!smartGuides || altHeldRef.current || !floor || !el || el.locked) return { x, y, guides: NO_GUIDES };
+      const sel = selectedIdsRef.current;
+      const group = sel.size > 1 && sel.has(id) ? floor.elements.filter(e => sel.has(e.id) && !e.locked) : [el];
+      const inGroup = new Set(group.map(g => g.id));
+      const moving = selectionBounds(translateGroup(group, x - el.x, y - el.y));
+      const targets = floor.elements.filter(e => !inGroup.has(e.id)).map(cachedFootprint);
+      const area = areaBounds(floor.area);
+      if (area) targets.push(area);
+      const s = snapToGuides(moving, targets, GUIDE_SNAP_PX / zoomRef.current);
+      return { x: x + s.dx, y: y + s.dy, guides: s.guides.length ? s.guides : NO_GUIDES };
+    },
+    [activeFloorId, smartGuides],
+  );
+
   const handleMoveElement = useCallback(
-    (id: string, x: number, y: number) => replaceFloor(floor => moveInFloor(floor, id, x, y)),
-    [replaceFloor, moveInFloor],
+    (id: string, x: number, y: number) => {
+      const s = snapMove(id, x, y);
+      setGuides(s.guides);
+      replaceFloor(floor => moveInFloor(floor, id, s.x, s.y));
+    },
+    [replaceFloor, moveInFloor, snapMove],
   );
 
   const handleMoveCommit = useCallback(
-    (id: string, x: number, y: number) => commitFloor(floor => moveInFloor(floor, id, x, y)),
-    [commitFloor, moveInFloor],
+    (id: string, x: number, y: number) => {
+      const s = snapMove(id, x, y);
+      setGuides(NO_GUIDES);
+      commitFloor(floor => moveInFloor(floor, id, s.x, s.y));
+    },
+    [commitFloor, moveInFloor, snapMove],
   );
 
   /** Aplica la geometría de un giro o escala del grupo, contenida como pieza. */
@@ -1289,6 +1368,7 @@ export function VenueMapEditor({
               onGroupTransformCommit={handleGroupTransformCommit}
               onPlaceElement={handlePlaceElement}
               placePreview={placePreview}
+              guides={guides}
               onAddWall={handleAddWall}
               onDeleteWall={handleDeleteWall}
               onViewerElementClick={effectiveReadOnly && hasViewerHandlers ? handleViewerElementClick : undefined}

@@ -316,6 +316,13 @@ export interface VenueMapEditorProps {
    * los elementos pueden solaparse entre sí.
    */
   containment?: 'full' | 'center' | 'none';
+  /**
+   * Guías inteligentes al arrastrar (por defecto `true`): los bordes y el
+   * centro de lo que se mueve se enganchan a los de los demás elementos y del
+   * suelo cuando están a menos de 6 px de pantalla, y se dibuja la guía.
+   * Mantener `Alt` pulsado durante el arrastre las desactiva en el momento.
+   */
+  smartGuides?: boolean;
 }
 
 export type VenueMapViewerProps = VenueMapEditorProps;
