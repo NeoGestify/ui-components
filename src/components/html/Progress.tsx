@@ -1,4 +1,4 @@
-import { type CSSProperties, type FC, type HTMLAttributes, type ReactNode } from 'react';
+import { useId, type CSSProperties, type FC, type HTMLAttributes, type ReactNode } from 'react';
 import { bg, text } from '../../theme/tokens';
 import { motion, withMotionStyle, type AnimatableProps } from '../../theme/motion';
 import { cn } from '../../internal/cn';
@@ -292,8 +292,11 @@ export interface ProgressProps extends Omit<HTMLAttributes<HTMLDivElement>, 'chi
 export const Progress: FC<ProgressProps> = ({
   value = 0, max = 100, variant = 'accent', size = 'md',
   label, showValue = false, indeterminate = false, valueText, marks, segments,
-  animate, className = '', style, ...props
+  animate, className = '', style,
+  'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledby, 'aria-describedby': ariaDescribedby,
+  ...props
 }) => {
+  const labelId = useId();
   const safeMax = max > 0 ? max : 100;
   const clamped = Math.min(safeMax, Math.max(0, value));
   const pct = Math.round((clamped / safeMax) * 100);
@@ -305,8 +308,14 @@ export const Progress: FC<ProgressProps> = ({
   const described = placed.filter((m) => m.mark.label === undefined && m.mark.description);
 
   const segmented = !indeterminate && segments !== undefined && segments >= 1;
+  // El nombre accesible va en la barra (`role="progressbar"`), no en el
+  // envoltorio: ahí un lector de pantalla anunciaba una barra sin nombre. Sin
+  // `aria-label`, la nombra la etiqueta visible.
   const aria = {
     role: 'progressbar',
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledby ?? (ariaLabel === undefined && label !== undefined ? labelId : undefined),
+    'aria-describedby': ariaDescribedby,
     'aria-valuemin': 0,
     'aria-valuemax': indeterminate ? undefined : safeMax,
     'aria-valuenow': indeterminate ? undefined : clamped,
@@ -349,7 +358,7 @@ export const Progress: FC<ProgressProps> = ({
     <div className={cn('w-full', className)} style={withMotionStyle(animate, style)} {...props}>
       {(label !== undefined || showValue) && (
         <div className="mb-1.5 flex items-baseline justify-between gap-2">
-          {label !== undefined && <span className={`text-sm font-medium ${text.muted}`}>{label}</span>}
+          {label !== undefined && <span id={labelId} className={`text-sm font-medium ${text.muted}`}>{label}</span>}
           {showValue && !indeterminate && (
             <span className={`text-xs tabular-nums ${text.subtle}`}>{pct} %</span>
           )}

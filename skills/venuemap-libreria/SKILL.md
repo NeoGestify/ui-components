@@ -7,8 +7,14 @@ description: Cómo crear librerías de elementos (piezas) para VenueMapEditor / 
 
 Una librería es un JSON que se importa desde el editor (botón de cargar librería)
 o se abre en `ElementLibraryBuilder`. Cada pieza es un `ElementTypeDef`
-(`src/components/VenueMapEditor/types.ts`). Lo que escribas lo pinta
+(`src/components/VenueMapEditor/types.ts` del paquete, también en
+`node_modules/neogestify-ui-components/src/…`). Lo que escribas lo pinta
 `components/ElementNode.tsx`; si dudas de cómo se verá algo, léelo allí.
+
+> Esta skill es pública: viaja en el paquete npm
+> (`node_modules/neogestify-ui-components/skills/venuemap-libreria`) y como
+> `.zip` en cada release de GitHub. Para usarla, copia la carpeta a
+> `~/.claude/skills/` (todos tus proyectos) o a `.claude/skills/` del proyecto.
 
 ## Flujo
 
@@ -18,9 +24,10 @@ o se abre en `ElementLibraryBuilder`. Cada pieza es un `ElementTypeDef`
 3. Escribe el JSON en un archivo `.json` (nombre en minúsculas, p. ej.
    `libreria-terraza.json`). Si no te dicen dónde, déjalo en la raíz del
    proyecto actual y di la ruta.
-4. **Valida siempre** antes de entregar:
+4. **Valida siempre** antes de entregar, con el script que va en la carpeta de
+   esta skill (`scripts/validar.mjs`; usa la ruta donde esté instalada):
    ```bash
-   node ~/.claude/skills/venuemap-libreria/scripts/validar.mjs ruta/libreria.json
+   node <carpeta-de-la-skill>/scripts/validar.mjs ruta/libreria.json
    ```
    Corrige todos los errores y lee los avisos: casi siempre son una pieza que se
    verá deformada o que no cambiará de color con el estado.
@@ -28,9 +35,22 @@ o se abre en `ElementLibraryBuilder`. Cada pieza es un `ElementTypeDef`
    `ElementLibraryBuilder` para retocarla a mano.
 
 ¿Paleta **base** de una app (lo que sale siempre, sin importar nada)? Entonces no
-es un JSON sino un `DomainConfig` en TS — mismas piezas, otro envoltorio. Ver
-`plugins/packages/restaurante-ui/src/lib/venue/salonConfig.ts` y
-`parqueadero-ui/src/lib/venue/parqueaderoConfig.ts` como modelo.
+es un JSON sino un `DomainConfig` en TS — mismas piezas, otro envoltorio:
+
+```ts
+import type { DomainConfig } from 'neogestify-ui-components';
+
+export const salonConfig: DomainConfig = {
+  id: 'salon',
+  name: 'Salón',
+  elementTypes: [ /* las mismas piezas que en el JSON */ ],
+};
+
+<VenueMapEditor domainConfigs={[salonConfig]} />
+```
+
+Busca en el proyecto un `DomainConfig` existente (`grep -rn "DomainConfig"`) y
+sigue su estilo si lo hay.
 
 ## Formato
 
@@ -105,7 +125,10 @@ es un JSON sino un `DomainConfig` en TS — mismas piezas, otro envoltorio. Ver
   úsalo igual y díselo, con una alternativa. No lo cambies sin avisar.
 - Los colores de estado (ocupado/reservado/deshabilitado) los pone el visor y sí
   cambian con el tema. No los repitas como `color` de una pieza: se confundiría
-  con un estado.
+  con un estado. Salen de `palette.statusColors` (claro: `#fca5a5`, `#fde68a`,
+  `#d1d5db`; oscuro: `#b91c1c`, `#a16207`, `#475569`) y la app puede cambiarlos
+  o añadir estados propios (`vip`, `limpieza`…); si los define, evítalos
+  también.
 - `strokeColor` también es el color del **nombre**, que se pinta siempre
   centrado encima de la pieza: tiene que contrastar con `color`.
 
@@ -189,8 +212,31 @@ Ejemplo (mesa 2p con sillas, 80×60, el tablero cambia con el estado):
   habitaciones. Solo esos disparan `onElementClick` / `onElementTypeClick`.
 - Omitido (= `false`) en lo decorativo: plantas, columnas, paredes, flechas.
 - En el editor no cambia nada: todo se mueve y edita igual.
-- En las apps de `plugins/`, una pieza `clickable` de librería pasa a ser
-  «puesto» asignable (`esPuesto` en `salonConfig.ts`); no la marques si no lo es.
+- Algunas apps tratan cada pieza `clickable` como algo asignable (una mesa,
+  un puesto): no la marques si no lo es.
+- `onElementHover` sí responde con cualquier pieza, `clickable` o no: no
+  marques algo como `clickable` solo para que muestre información al pasar el
+  ratón.
+
+## Cómo se usan las piezas en el editor (3.11)
+
+No cambian el formato de la librería, pero conviene tenerlo en cuenta:
+
+- **`label` es lo que se busca.** El buscador del editor (Ctrl+F) encuentra
+  elementos por su etiqueta y por el `label` de su pieza. Que sea claro y en el
+  idioma del usuario («Mesa redonda 4p», no `MESA_R4`).
+- **Numeración automática.** El editor numera la selección («A1, A2…» por
+  filas o «1, 2, 3…») sobre la etiqueta del elemento colocado, no de la pieza:
+  piezas pensadas para repetirse en filas (sillas, puestos) quedan mejor con
+  tamaños múltiplos de 10 para que la colocación en bloque (filas × columnas)
+  cuadre con la rejilla.
+- **Estados con leyenda.** Con `statusLegend` el visor muestra qué significa
+  cada color; las piezas `svg` cuyo cuerpo hereda `fill` son las que se tiñen
+  de verdad con el estado.
+- **Exportar a PNG/SVG** reutiliza el mismo dibujo. Las piezas `image` solo
+  salen en el PNG si su `imageSrc` es `data:`: los navegadores no cargan
+  recursos externos dentro de un SVG pintado en un lienzo. Otra razón para el
+  base64.
 
 ## Antes de entregar
 

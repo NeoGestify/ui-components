@@ -52,7 +52,8 @@ export interface AccordionProps extends AnimatableProps {
  *
  * ```tsx
  * <Accordion items={[{ title: 'Envíos', content: <p>…</p> }]} />
- * <Accordion type="multiple" defaultValue={['faq-0']} items={preguntas} />
+ * // Para abrir paneles de entrada, dales `id`: sin él la clave es interna.
+ * <Accordion type="multiple" defaultValue={['envios']} items={[{ id: 'envios', title: 'Envíos', content: <p>…</p> }]} />
  * ```
  */
 export const Accordion: FC<AccordionProps> = ({

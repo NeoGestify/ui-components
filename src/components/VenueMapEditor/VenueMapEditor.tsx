@@ -303,7 +303,7 @@ function VenueMapEditorImpl({
   //    map renders so all element type definitions are available immediately.
   const [persistedLibs, setPersistedLibs] = useLibraryStorage(libraryStorageKey);
 
-  const { map, isLive, canUndo, canRedo, push, replace, commit, undo, redo } = useHistory(
+  const { map, isLive, canUndo, canRedo, push, replace, commit, undo, redo, reset: resetHistory } = useHistory(
     initialMapRef.current,
   );
   const { selectedIds, select, selectSet, clear: clearSelection } = useSelection();
@@ -460,9 +460,13 @@ function VenueMapEditorImpl({
     prevInitial.current = initialMap;
     if (initialMap === lastEmittedMap.current) return; // echo of our own onChange, skip
     externalMap.current = initialMap;
-    push(initialMap);
+    // Un mapa que llega de fuera empieza un historial nuevo: deshacer no debe
+    // volver al mapa anterior (p. ej. el vacío de antes de cargar el de la
+    // API), porque ese deshacer dispararía `onCommit` y la app lo guardaría.
+    lastCommitted.current = initialMap;
+    resetHistory(initialMap);
     setActiveFloorId(initialMap.floors[0]?.id ?? '');
-  }, [initialMap, push]);
+  }, [initialMap, resetHistory]);
 
   const activeFloor = findFloor(map, activeFloorId);
 

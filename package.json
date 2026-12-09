@@ -67,7 +67,8 @@
     "dist",
     "src",
     "!src/**/*.test.ts",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "skills"
   ],
   "sideEffects": false,
   "scripts": {

@@ -66,15 +66,23 @@ In your main CSS file (e.g. `src/index.css`):
 ```
 
 **Add this script to your index.html**
+
+It mirrors what `ThemeProvider` does with its defaults (`storageKey="theme"`,
+`enableSystem`): the stored theme if there is one, the system preference
+otherwise.
+
 ```html
 <script>
-      // Prevent flash of unstyled content (FOUC)
-      const theme = localStorage.getItem('theme') || 'light';
-      if (theme === 'dark') {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+  // Prevent the flash of the wrong theme before React mounts
+  try {
+    var t = localStorage.getItem('theme');
+    if (t !== 'light' && t !== 'dark')
+      t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    var r = document.documentElement;
+    r.classList.toggle('dark', t === 'dark');
+    r.dataset.theme = t;
+    r.style.colorScheme = t;
+  } catch (e) {}
 </script>
 ```
 
@@ -84,12 +92,19 @@ In your main CSS file (e.g. `src/index.css`):
 bun add react react-dom
 ```
 
-`sweetalert2` is an **optional** peer: install it only if you use the `Alerta*`
-functions or `InfoAlert`. Everything else works without it.
+`sweetalert2` is marked as an **optional** peer, but only the `Alerta*`
+functions and `InfoAlert` use it at runtime. **The root entry point
+(`neogestify-ui-components`) re-exports the alerts, which import `sweetalert2`
+statically**, so if you import from the root your bundler has to resolve it —
+esbuild (and so Vite's dev pre-bundling) fails with
+`Could not resolve "sweetalert2"` even if you never call an alert.
 
 ```bash
 bun add sweetalert2
 ```
+
+To skip it, import only from the [subpaths](#subpath-imports): every one of them
+except `/alerts` works without `sweetalert2`.
 
 ---
 ---
@@ -150,7 +165,16 @@ resolveColor('accent');                                          // the color ac
 ```
 
 For SSR, put `nuiColorsToCss(...)` in a `<style>` in your `<head>` so the colors
-are right on the first paint instead of after hydration.
+are right on the first paint instead of after hydration. From a React Server
+Component, import it from **`neogestify-ui-components/tokens`**: that is the
+only entry point without `"use client"`, so it is the only one whose functions
+can actually run on the server.
+
+```tsx
+import { nuiColorsToCss } from 'neogestify-ui-components/tokens';
+
+<style dangerouslySetInnerHTML={{ __html: nuiColorsToCss({ light: { accent: '#059669' } }) }} />
+```
 
 ### Tokens
 
@@ -181,6 +205,8 @@ are right on the first paint instead of after hydration.
 | `success`, `success-hover`, `success-text` | Confirmation | green |
 | `warning`, `warning-hover`, `warning-text` | Warnings | yellow |
 | `info`, `info-text` | Information | blue |
+| `over` | A value past its scale (distinct from `warning`, which means "below the minimum") | orange-600 / orange-500 |
+| `text-on-inverted` | Text on `surface-inverted` | gray-100 / gray-100 |
 | `scrim` | Modal/overlay backdrop | gray-900 |
 
 Import `NUI_DEFAULTS` if you need the exact default values.
@@ -208,8 +234,10 @@ only pass what you want to change:
 Available keys: `canvasBg`, `gridMinor`, `gridMajor`, `artboardFill`,
 `artboardStroke`, `artboardShadowOpacity`, `wallFill`, `wallStroke`,
 `wallMaterials` (per material, merged one by one), `accent`, `handleFill`,
-`label`, `previewFill`. `VENUE_PALETTES` and `resolvePalette` are exported if
-you'd rather start from the defaults.
+`label`, `previewFill`, `guide` (smart guides while dragging) and
+`statusColors` (element fill per `elementStatus`, merged one by one; custom
+states allowed, e.g. `{ vip: '#c084fc' }`). `VENUE_PALETTES` and
+`resolvePalette` are exported if you'd rather start from the defaults.
 
 ### Alerts
 
@@ -260,25 +288,25 @@ Nothing else: `vite.config.ts` only needs `@tailwindcss/vite` and
 @variant dark (&:where(.dark, .dark *));
 ```
 
-The package has no `"use client"` banner, so **import it from a Client
-Component**. Either mark your own component:
+Every file in `dist` starts with a `"use client"` directive (since 3.1.0), except
+the `/tokens` entry point. So you can render the components straight from a
+Server Component — `<ThemeProvider>`, `<Button>`, `<Calendar mode="range" />` —
+as long as you only pass serializable props. Anything that takes a function
+(`onClick`, `onChange`, render props) has to be used from a file marked
+`'use client'`:
 
 ```tsx
 'use client';
-import { Button, Calendar, VenueMapEditor } from 'neogestify-ui-components';
+import { Button, Calendar } from 'neogestify-ui-components';
 
 export function BookingForm() {
-  return <Calendar mode="range" />;
+  return <Calendar mode="range" onChange={value => console.log(value)} />;
 }
 ```
 
-…or re-export the pieces you use once, and import that file everywhere:
-
-```tsx
-// components/ui.ts
-'use client';
-export { Button, Input, Modal, Calendar, DatePicker } from 'neogestify-ui-components';
-```
+What has to **run** on the server — `nuiColorsToCss()`, `motionToCss()`, `cn()` —
+must be imported from `neogestify-ui-components/tokens`. From the root entry it
+arrives as a client reference, and calling it from a Server Component fails.
 
 `VenueMapEditor` and `ElementLibraryBuilder` measure the DOM on mount, so if
 you hit a hydration mismatch, load them without SSR:
@@ -294,20 +322,23 @@ const VenueMapEditor = dynamic(
 ```
 
 Avoid the flash of the wrong theme by setting the class before React hydrates —
-in `app/layout.tsx`:
+in `app/layout.tsx`. The script mirrors `ThemeProvider`'s defaults: the stored
+theme, or the system preference when nothing is stored:
 
 ```tsx
+import { ThemeProvider } from 'neogestify-ui-components';
+
+const antiFlash = `try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var r=document.documentElement;r.classList.toggle('dark',t==='dark');r.dataset.theme=t;r.style.colorScheme=t}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es" suppressHydrationWarning>
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: antiFlash }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }
@@ -458,8 +489,13 @@ export const decorators = [
 2. Did you restart the dev server after touching the CSS? `@source` is read once
    at startup.
 3. Is the `dark` variant declared? Without `@variant dark (&:where(.dark, .dark *))`
-   every `dark:` class in the library is dead code.
-4. Is `sweetalert2` installed? It is a peer dependency, not a bundled one.
+   Tailwind v4 falls back to its default `dark:` variant, which follows the
+   operating system's `prefers-color-scheme`: the library goes dark with the
+   OS and ignores the `.dark` class, so `ThemeProvider` and `ThemeToggle` seem
+   to do nothing.
+4. `Could not resolve "sweetalert2"`? The root entry point imports it (through
+   the alerts) even if you never call an alert. Install it, or import only from
+   subpaths other than `/alerts`.
 
 
 ## Usage
@@ -649,7 +685,8 @@ Props:
 - `prefix`: Addon attached to the left edge (ReactNode)
 - `suffix`: Addon attached to the right edge (ReactNode)
 - `clearable`: Shows a `×` button to clear when there is a value (boolean)
-- `onClear`: Callback when the clear button is clicked
+- `onClear`: Callback when the clear button is clicked. When controlled, clear your own state here; the field only empties itself when uncontrolled
+- `clearLabel`: Accessible text of the clear button. Default: the `clear` message from `NuiConfigProvider`
 - `placeholder`: Placeholder
 - `value`: Controlled value
 - `onChange`: Change handler
@@ -674,7 +711,7 @@ Props:
   label="Description"
   placeholder="Write a description..."
   variant="outline"
-  size="large"
+  size="lg"
   autoResize
 />
 
@@ -699,7 +736,7 @@ Props:
 - `onChange`: Change handler
 - `rows`: Number of rows (inherited from HTML)
 - `variant`: Visual variant (`'default'` | `'outline'` | `'filled'` | `'minimal'`)
-- `size`: Size (`'small'` | `'medium'` | `'large'`)
+- `size`: Size (`'sm'` | `'md'` | `'lg'`). Default: `'md'`. The old names `'small'` | `'medium'` | `'large'` still work as aliases
 - `autoResize`: Grows automatically as you type (boolean)
 - `showCount`: Shows a character counter. With `maxLength` shows `12 / 200` (boolean)
 - `resize`: Resize control (`'vertical'` | `'horizontal'` | `'both'` | `'none'`). Default: `'vertical'`
@@ -745,12 +782,12 @@ Props:
 ```
 
 Props:
-- `onSubmit`: Submit handler
+- `onSubmit`: Submit handler. The form always calls `e.preventDefault()` before invoking it, so submission is yours to handle (read your state or `new FormData(e.currentTarget)`)
 - `variant`: Layout variant (`'default'` | `'modal'` | `'card'` | `'inline'` | `'compact'`)
   - `card`: includes a white/dark background, real border and shadow
 - `columns`: Number of CSS grid columns (any integer ≥ 2 enables the grid layout with a `1rem` gap; `1` behaves like `default`)
 - `className`: Extra classes
-- Inherits `<form>` props (method, action, etc.)
+- Inherits `<form>` props. `action` and `method` are passed through but never trigger a native submit, because of the `preventDefault` above
 
 ---
 
@@ -842,8 +879,8 @@ Props:
 | `minimal` | No backgrounds, just a bottom line on header and cells |
 | `ghost` | No backgrounds, double bottom border on header, subtle dividers |
 | `card` | Header with a soft background, thin dividers between rows |
-| `accent` | Blue header (`bg-blue-600`) with white text |
-| `dark` | Dark header (`bg-gray-800`) with light text |
+| `accent` | Header in the accent colour (`bg.accent` token, follows the theme) with contrasting text |
+| `dark` | Inverted header (`bg.inverted` token) with light text |
 | `custom` | No predefined styles, full control via classes |
 
 #### ColumnDef
@@ -855,7 +892,7 @@ interface ColumnDef {
   align?: 'left' | 'center' | 'right';
   width?: string | number;     // Fixed width (px, %, rem…)
   minWidth?: string | number;  // Minimum width
-  sticky?: boolean;            // Pins the column to the left on horizontal scroll
+  sticky?: boolean;            // Pins the column to the left (left: 0) on horizontal scroll — use it on one column only
   thStyle?: CSSProperties;     // Inline styles for <th> only
   tdStyle?: CSSProperties;     // Inline styles for <td> only
   sortable?: boolean;          // Shows a sort indicator (requires key)
@@ -913,7 +950,9 @@ A sortable header renders a real `<button>`, so it takes focus and responds to
 <kbd>Enter</kbd>, and the `<th>` carries `aria-sort` — which is what tells a
 screen-reader user which column the table is sorted by. A clickable row
 (`onRowClick`) is focusable and responds to <kbd>Enter</kbd> and
-<kbd>Space</kbd> too.
+<kbd>Space</kbd> too. Clicks and keys that start on an interactive control
+inside a cell (a button, link, checkbox, input…) are left to that control and
+do not trigger `onRowClick`, so an actions column needs no `stopPropagation()`.
 
 #### Additional examples
 
@@ -931,16 +970,18 @@ screen-reader user which column the table is sorted by. A clickable row
   shadow
 />
 
-{/* Sticky header + sticky column + sort */}
+{/* Sticky header + sticky column + sort.
+    Only one sticky column: every sticky column is pinned at left: 0,
+    so a second one would sit on top of the first. */}
 <Table
   columns={[
-    { header: '#', sticky: true, width: 50 },
-    { header: 'Name', sticky: true },
+    { header: 'Name', sticky: true, minWidth: 160 },
     { header: 'Date', key: 'date', sortable: true },
     { header: 'Amount', key: 'amount', sortable: true, align: 'right' },
   ]}
   rows={data}
   stickyHeader
+  maxHeight="24rem"
   sortState={sort}
   onSort={(key) => setSort(prev => ({ key, direction: prev?.key === key && prev.direction === 'asc' ? 'desc' : 'asc' }))}
 />
@@ -998,7 +1039,7 @@ interface DataColumn<T> {
   cell?: (row: T, i: number) => ReactNode;  // How it is drawn. Defaults to the value
   sortable?: boolean;
   sortFn?: (a: T, b: T) => number;    // When the default comparator does not fit
-  searchable?: boolean;               // Excludes the column from search
+  searchable?: boolean;               // Columns are searched by default; `false` excludes this one
   align?: 'left' | 'center' | 'right';
   width?: string | number;
   minWidth?: string | number;
@@ -1017,7 +1058,8 @@ The default comparator sorts numbers, `Date`s and booleans by value, and text
 with `localeCompare` + `numeric` — so `Artículo 2` comes before `Artículo 10`,
 and case and accents do not change the order. Empty values always go last,
 whichever way the sort runs: a cell with no data is not "the smallest", it is
-*no data*.
+*no data*. A custom `sortFn` is simply reversed for descending order, so with
+one of those the empty values are yours to place.
 
 #### `getRowId` is required
 
@@ -1057,6 +1099,7 @@ there really are.
 - Pagination: `pageSize` (`0` shows everything), `page`, `onPageChange`, `totalRows`
 - Selection: `selectable`, `selected`, `defaultSelected`, `onSelectedChange`
 - `manual`, `onRowClick`, `toolbar`, `emptyState`, `loading`, `loadingRows`
+- `className` (outer container, around search, table and pagination), `animate`
 - Passed straight through to `Table`: `variant`, `size`, `stickyHeader`,
   `maxHeight`, `rounded`, `shadow`, `hoverable`, `caption`, `getRowStyle`,
   `trClassName`, `tableClassName`
@@ -1119,22 +1162,42 @@ const modalRef = useRef<ModalRef>(null);
 | `xl` | `max-w-4xl` |
 | `full` | `95vw` |
 
+The modal is open while it is mounted — there is no `open` prop. Render it
+conditionally and unmount it in `onClose`, which fires once the exit animation
+has finished.
+
 Props:
 - `title`: Modal title (string | ReactNode)
 - `children`: Content
 - `footer`: Footer content
-- `onClose`: Close handler
-- `size`: Predefined size (`'sm'` | `'md'` | `'lg'` | `'xl'` | `'full'`)
+- `onClose`: Close handler, called after the exit animation
+- `header`: Replaces the whole header — band, title and close button. Pass
+  `aria-label` with it, since there is no title left to label the dialog
+- `aria-label`: Dialog label when there is no `title` (required with `header`)
+- `size`: Predefined size (`'sm'` | `'md'` | `'lg'` | `'xl'` | `'full'`).
+  Without it the panel is `max-w-2xl`
 - `maxWidth`: Custom width class (deprecated, use `size`)
 - `variant`: Header style (`'default'` | `'danger'` | `'success'` | `'warning'`)
+- `align`: `'center'` (default) or `'top'` — pins the panel near the top, so a
+  panel that grows and shrinks (a filtered list) does not jump around
+- `bodyClassName`: Classes for the body (it carries `p-6` by default; remove it here)
 - `closeOnBackdrop`: Close when clicking outside the modal (boolean, default: `false`)
-- `closeOnEsc`: Close when pressing Escape (boolean, default: `false`)
+- `closeOnEsc`: Close when pressing Escape (boolean, default: `false`). Without
+  it Escape does nothing
 - `showCloseButton`: Shows a close button (boolean, default: `true`)
-- `zIndex`: **Deprecated, no effect.** The dialog opens with `showModal()`, which
-  puts it in the browser's *top layer* — always above everything else, no matter
-  what `z-index` anything on the page has. Still accepted so existing code keeps
-  compiling
-- `animate`: `false` opens and closes instantly (boolean)
+- `blur`: Backdrop blur in pixels; `false` removes it. Default: the global
+  `--nui-blur` (8 px)
+- `topLayer`: Opens the dialog in the browser's *top layer* (boolean, default:
+  `true` unless `zIndex` is given)
+- `zIndex`: Takes the dialog **out of the top layer** (implies
+  `topLayer={false}`) so that a `z-index` means something again — inside the
+  top layer it is inert. Rarely needed: the library's own floating layers
+  (`Dropdown`, `Combobox`, `Popover`, `Tooltip`, `Toast`) already render inside
+  the modal, and a later `Modal` or `Drawer` stacks on top. Use it only to put
+  something of your own above the modal. Outside the top layer the library
+  still marks the rest of the page `inert`
+- `animate`: `false` opens and closes instantly; a number sets the duration in
+  ms; an object `{ duration, durationFast, blur }` tunes it further
 - `className`: Extra classes for the panel
 
 The modal is a native `<dialog>` opened with `showModal()`, so the browser
@@ -1150,13 +1213,13 @@ Ref methods (`ModalRef`):
 ### Loading
 
 ```tsx
-<Loading variant="spinner" size="large" color="primary" label="Loading..." />
+<Loading variant="spinner" size="lg" color="primary" label="Loading..." />
 
-<Loading variant="dots" size="medium" color="white" />
-<Loading variant="pulse" size="small" color="success" />
+<Loading variant="dots" size="md" color="white" />
+<Loading variant="pulse" size="sm" color="success" />
 <Loading variant="bars" size="xl" color="danger" />
 <Loading variant="ring" color="warning" />
-<Loading variant="cube" size="large" />
+<Loading variant="cube" size="lg" />
 
 {/* Overlay over the container (the parent must be position: relative) */}
 <div className="relative h-48">
@@ -1170,7 +1233,9 @@ Ref methods (`ModalRef`):
 
 Props:
 - `variant`: Loader variant (`'spinner'` | `'dots'` | `'pulse'` | `'bars'` | `'ring'` | `'cube'`)
-- `size`: Size (`'small'` | `'medium'` | `'large'` | `'xl'`)
+- `size`: Size (`'sm'` | `'md'` | `'lg'` | `'xl'`). Default: `'md'`. The old
+  names `'small'`, `'medium'` and `'large'` still work as aliases of `sm`, `md`
+  and `lg`
 - `color`: Color (`'primary'` | `'white'` | `'gray'` | `'success'` | `'danger'` | `'warning'`)
 - `label`: Text below the icon
 - `overlay`: Covers the nearest `position: relative` container with a semi-transparent background (boolean)
@@ -1239,7 +1304,9 @@ overflow becomes a `+N` chip. `initialsOf(name)` is exported too.
 
 `variant`: `neutral` (default), `accent`, `success`, `warning`, `danger`,
 `info`, `outline`, `solid` · `size`: `sm | md | lg` · `dot` prefixes a coloured
-dot · `pill` rounds it fully · `onRemove` adds a labelled close button.
+dot · `pill` rounds it fully · `icon` goes before the text · `onRemove` adds a
+labelled close button, announced as `removeLabel` (default `'Quitar'`) plus the
+text.
 
 ### Alert
 
@@ -1254,7 +1321,8 @@ are SweetAlert2 dialogs that interrupt the user.
 ```
 
 `variant`: `info` (default), `success`, `warning`, `danger`, `neutral` ·
-`title`, `icon` (`false` removes it), `onClose`, `actions`. The `danger`
+`title`, `icon` (`false` removes it), `onClose`, `closeLabel` (default
+`'Cerrar'`), `actions`. The `danger`
 variant uses `role="alert"` so it interrupts a screen reader; the rest use
 `role="status"` and wait their turn.
 
@@ -1266,8 +1334,10 @@ variant uses `role="alert"` so it interrupts a screen reader; the rest use
 ```
 
 `variant`: `text` (default), `circle`, `rect`, `rounded` · `width`, `height`,
-`lines` (the last one comes out shorter), `animated`. Marked `aria-hidden`:
-announce loading on the container with `aria-busy`, not on every grey block.
+`lines` (the last one comes out shorter), `animated`. Without `height`, the
+non-text variants are square. `SkeletonText` is the shortcut for several lines
+(`lines` defaults to 3). Marked `aria-hidden`: announce loading on the container
+with `aria-busy`, not on every grey block.
 
 Its colour comes from the `skeleton` token (gray-200 / gray-700). If your page
 background is not the default white, tune it to taste:
@@ -1282,11 +1352,36 @@ background is not the default white, tune it to taste:
 ```tsx
 <Progress value={72} label="Uploading" showValue />
 <Progress indeterminate label="Processing…" variant="info" />
+<Progress value={76} segments={32} label="Weekly" showValue />
 ```
 
-`value` / `max`, `variant` (`accent | success | warning | danger | info`),
+`value` / `max`, `variant` (`accent | success | warning | danger | info | over`),
 `size` (`xs | sm | md | lg`), `label`, `showValue`, `indeterminate`,
-`valueText`.
+`valueText`, `marks`, `segments`. The bar (`role="progressbar"`) is named by
+`label`; `aria-label`, `aria-labelledby` and `aria-describedby` go to the bar
+too and take precedence.
+
+`segments` draws the track as that many blocks, like a meter, instead of a
+continuous line. `marks` turns the bar into a scale: fixed references in the
+units of `value`, each `{ value, label?, description?, fill? }`. A mark outside
+`[0, max]` is not drawn — raise `max` instead. `fill` (a raw CSS colour, or a
+`[from, to]` pair) is the colour the fill reaches at that mark, so a scale is
+written with one colour per mark and the transitions come out on their own:
+
+```tsx
+<Progress
+  value={stock}
+  max={Math.max(maximum, stock)}
+  variant={stock > maximum ? 'over' : 'accent'}
+  marks={[
+    { value: minimum, label: `Min. ${minimum}`, fill: 'var(--nui-danger)' },
+    { value: maximum, label: `Max. ${maximum}`, fill: 'var(--nui-success)' },
+  ]}
+/>
+```
+
+Marks are not drawn with `indeterminate`, and with `segments` their `fill`
+does not tint the blocks.
 
 ---
 
@@ -1312,8 +1407,12 @@ Full `tablist` pattern: roving tabindex, arrow keys, Home and End.
 | `size` | `'sm' \| 'md' \| 'lg'` | `'md'` | |
 | `fullWidth` | `boolean` | `false` | Splits the width evenly |
 | `activation` | `'automatic' \| 'manual'` | `'automatic'` | `manual` only moves focus; Enter confirms |
+| `panelClassName` | `string` | — | Classes for the panel container |
+| `id` / `aria-label` | `string` | — | Base id for tabs and panel / label of the `tablist` |
 
-Omit `content` and only the bar renders — you own the panel.
+Omit `content` and only the bar renders — you own the panel. Only the active
+panel is mounted: switching tabs unmounts the previous one and its internal
+state (a half-filled form) is lost, so lift that state up if it must survive.
 
 ### Accordion
 
@@ -1344,8 +1443,15 @@ readers: that is exactly what `inert` does.
 </Collapsible>
 ```
 
+`title` (required), `open` / `defaultOpen` (default `false`) / `onOpenChange`,
+`icon`, `meta`, `disabled`, `variant` (`plain` (default) or `bordered`),
+`hideChevron`, `className`, `contentClassName`, `id`.
+
 `CollapsibleRegion` is exported on its own for collapsibles that do not fit the
 component: a table's detail row, a side panel, a card body. `Accordion` uses it.
+It takes `id` and `open` (both required), `labelledBy`, `role` (`region` by
+default, or `group`) and `className`; the trigger's `aria-expanded` /
+`aria-controls` are yours to set.
 
 ### Stepper
 
@@ -1368,7 +1474,9 @@ announces "3 of 4" without anyone writing it, and the current step carries
 `clickable` defaults to `'completed'`: you can go back but not jump forward,
 which is what stops steps being marked done before they are filled in. Pass
 `errorSteps={[1]}` to mark failures, `orientation="vertical"` for the vertical
-layout.
+layout. `current` starts at 0 (`steps.length` means finished); without
+`onStepClick` no step is clickable. Also `size` (`sm | md`, default `md`) and
+`aria-label`.
 
 ### Timeline
 
@@ -1381,6 +1489,11 @@ screen reader reads the list, not the geometry.
   { title: 'Payment confirmed', meta: '10:06', variant: 'success' },
 ]} />
 ```
+
+`items`: `{ id?, title, description?, meta?, icon?, variant? }` — `variant` is
+`neutral` (default), `accent`, `success`, `warning`, `danger` or `info`, and
+`icon` replaces the dot. Also `size` (`sm | md`, default `md`; `sm` tightens the
+spacing for long histories) and `aria-label`.
 
 ### Tree
 
@@ -1432,8 +1545,10 @@ cannot be reached with the keyboard. If the content is just text, give it
 ```
 
 The last item is the current page: it gets `aria-current="page"` and is not a
-link. Past `maxItems` (default 4) the **middle** collapses into `…` — the start
-and the end are what orient the user.
+link. Past `maxItems` (default 4; `0` disables it) the **middle** collapses
+into `…` — the start and the end are what orient the user. The current page is
+always kept: `maxItems={2}` shows `…` plus the current page, `maxItems={1}` only
+the current page.
 
 ### Pagination
 
@@ -1665,6 +1780,10 @@ The visible list is kept in sync with the real input through a `DataTransfer`,
 so `name` submits what you actually see, not the last thing picked in the
 dialog.
 
+`prompt` replaces the large text inside the zone (defaults to the
+`dropFiles` message from `NuiConfigProvider`), and `hideList` hides the list of
+chosen files when you render your own.
+
 `acceptsFile(file, accept)` and `formatBytes(bytes)` are exported for reuse.
 
 ### ToggleGroup
@@ -1726,7 +1845,7 @@ native control.
 
 Props: `options`, `value` / `defaultValue` / `onChange`, `label`, `description`,
 `error`, `name` (hidden input), `required`, `disabled`, `orientation`
-(`vertical | horizontal`), `variant` (`plain | card`).
+(`vertical | horizontal`), `variant` (`plain | card`), `size` (`sm | md | lg`).
 
 ### CheckboxGroup
 
@@ -1801,7 +1920,8 @@ Shows on hover and on keyboard focus; on touch screens it appears on
 press-and-hold. It renders in a portal with fixed positioning, so no ancestor's
 `overflow: hidden` can clip it, and it repositions on scroll. `Escape` hides it.
 
-Props: `content`, `placement` (`top | bottom | left | right`), `delay` (ms),
+Props: `content`, `placement` (`top | bottom | left | right`, plus the aligned
+`-start` / `-end` forms such as `bottom-start`; default `top`), `delay` (ms),
 `disabled`, `maxWidth`.
 
 **The tooltip is not an accessible name.** An icon-only button still needs its
@@ -1817,7 +1937,8 @@ don't fit and **shift** along the cross axis to stay on screen, and they live in
 a portal so no ancestor's `overflow: hidden` can clip them.
 
 `placement` accepts a side (`top`, `bottom`, `left`, `right`) optionally with an
-alignment (`bottom-start`, `right-end`…).
+alignment (`bottom-start`, `right-end`…). Defaults: `Dropdown` opens at
+`bottom-start` with a 4 px `gap`, `Popover` at `bottom` with 8 px.
 
 ### Dropdown
 
@@ -1881,6 +2002,10 @@ ends up covering the app.
 `role="alert"` only on the `danger` variant, which interrupts the screen reader;
 `role="status"` for the rest.
 
+`useToast()` **throws** when there is no `<ToastProvider>` above it. `toast()`
+returns the toast's id for `dismiss(id)`, and `onDismiss` fires however the
+toast goes — timeout, close button, its action, `dismiss` or `dismissAll`.
+
 Options: `title`, `description`, `variant` (`info | success | warning | danger`),
 `duration` (`0` = stays until dismissed), `action`, `dismissible`, `onDismiss`.
 Provider: `position` (6 corners), `duration`, `limit`, `aria-label`.
@@ -1933,6 +2058,20 @@ full`), `title`, `footer`, `showCloseButton`, `closeOnBackdrop`, `closeOnEsc`.
 Controlled by mounting/unmounting, like `Modal`; `onClose` fires when the exit
 animation finishes.
 
+To close it from a button of your own **with** the exit animation, go through
+the ref — unmounting it directly (`setOpen(false)`) makes it vanish at once:
+
+```tsx
+const drawerRef = useRef<DrawerRef>(null);
+
+<Drawer ref={drawerRef} title="Filters" onClose={() => setOpen(false)}
+  footer={<Button onClick={() => drawerRef.current?.handleClose()}>Apply</Button>}>
+  …
+</Drawer>
+```
+
+`Modal` exposes the same `handleClose()` through `ModalRef`.
+
 ### Stacking: `zIndex` and the top layer
 
 `Modal` and `Drawer` open with `showModal()`, which puts them in the browser's
@@ -1983,6 +2122,9 @@ The scale the library uses for everything outside the top layer is exported as
 
 Without a label it's a semantic `<hr>`. With one it becomes a
 `role="separator"` carrying text — the `──── or ────` between two blocks.
+`labelPosition` (`start | center | end`, default `center`) aligns the label.
+The vertical one stretches to its parent's height, so put it in a flex row
+that has one.
 
 ### EmptyState
 
@@ -1998,6 +2140,7 @@ Without a label it's a semantic `<hr>`. With one it becomes a
 An empty list without this is indistinguishable from one that failed to load.
 Pass `action`: there's almost always something the user can do — create the
 first record, clear a filter — and without it the screen is a dead end.
+`size` (`sm | md | lg`, default `md`) sets the vertical padding.
 
 ### Stat
 
@@ -2006,8 +2149,9 @@ first record, clear a filter — and without it the screen is a dead end.
 ```
 
 `delta` is colored by its sign, except with `invertDelta` for metrics where down
-is good: −8% on costs is green, not red. `tabular` (on by default) keeps digits
-the same width so the figure doesn't jitter as it updates.
+is good: −8% on costs is green, not red. It is printed as `{delta}%`, so pass
+the percentage (`-8`, not `-0.08`). `tabular` (on by default) keeps digits
+the same width so the figure doesn't jitter as it updates. Also `icon`.
 
 ### Kbd
 
@@ -2020,8 +2164,9 @@ the same width so the figure doesn't jitter as it updates.
 
 ### Field
 
-Label, control, error and helper text: the wrapper every field in the library
-uses. It used to be copied in six places — `Input`, `TextArea`, `Select`,
+Label, control, error and helper text: the wrapper the library's fields use
+(all but `DatePicker`, which still draws its own label and messages around a
+trigger button). It used to be copied in six places — `Input`, `TextArea`, `Select`,
 `Combobox`, `DatePicker` and the element builder — each with its own take on the
 ids and the `aria-describedby`. A spacing change or an accessibility bug had to
 be fixed six times.
@@ -2058,7 +2203,7 @@ that was already paid for once.
 | `useControllableState` | State that works the same controlled or not. Controlled-ness is decided **once**, at mount |
 | `useDismiss` | Closes a floating layer on outside `pointerdown` or Escape |
 | `useScrollLock` / `lockScroll` | Locks the page scroll, compensating the scrollbar width. Counted, so nested dialogs do not unlock early |
-| `useAnchoredPosition` / `computePosition` | Places a floating element against an anchor, flipping and shifting so it stays on screen |
+| `useAnchoredPosition` / `computePosition` | Places a floating element against an anchor, flipping and shifting so it stays on screen. Pass the floating **element** (kept in state), not a ref. Defaults: `placement` `top`, `gap` 8, `padding` 8 |
 | `Portal` | Renders into the active top-layer dialog, or into a container you pass |
 | `mergeRefs` / `useMergedRefs` | Combines refs. Use the hook — the plain function returns a new identity every render, which makes React re-attach and can loop |
 | `inertOutside` | Marks every `<body>` child that is not the element as `inert` |
@@ -2097,6 +2242,8 @@ const undo = applyMotion(false);   // returns an undo function
 
 For SSR, `motionToCss(false)` gives you the same CSS as a string to drop into a
 `<style>` and avoid the first frame animating before your setting applies.
+Import it from `neogestify-ui-components/tokens` when calling it from a React
+Server Component (the root entry point is `"use client"`).
 
 ### Turning it off for one component
 
@@ -2165,7 +2312,8 @@ everything inside follows.
 
 `motionDuration()` and `motionBlur()` read back the effective values if you need
 to synchronise something in JS, and `motionToCss()` returns the equivalent CSS
-for server-side injection.
+for server-side injection (import it from `neogestify-ui-components/tokens` in
+a Server Component).
 
 
 ### Reduced motion
@@ -2215,7 +2363,7 @@ from screen readers.
 
 ## SVG Icons
 
-The library ships more than 90 SVG icons. **Every inline SVG in the library
+The library ships 129 SVG icons. **Every inline SVG in the library
 lives here** — components never define their own, they import from this
 collection, so an icon swapped here changes everywhere at once.
 
@@ -2249,26 +2397,46 @@ function MyComponent() {
 }
 ```
 
+The only prop is `className`: size and colour go through classes and the
+strokes use `currentColor`. Give every icon a size (`h-5 w-5`) — almost none
+carries its own. `SpinnerIcon` brings its own size, margin and accent colour
+(your classes merge over them) and `AnimateSpin` spins by itself;
+`RingSpinnerIcon` and `QuarterSpinnerIcon` need `animate-spin`. `GoogleIcon`
+and `GeminiIcon` keep their brand colours.
+
 **Full icon list:**
 
-- SpinnerIcon, AnimateSpin, GearIcon, CheckIcon, BackIcon
-- NotFoundIcon, BoxIcon, ChartIcon, UsersIcon, DocumentIcon
-- LogoutIcon, HomeIcon, BuildingIcon, CashIcon, MenuIcon
-- CloseIcon, AddIcon, SearchIcon, SaveIcon, CancelIcon
-- DeleteIcon, EditIcon, CategorieIcon, FolderIcon, ArrowIcon
-- FilterIcon, QuestionIcon, LocationIcon, CalendarIcon, InfoIcon
-- MoonIcon, SunIcon, CamaraIcon, ArrowLeftIcon, ArrowRightIcon
-- TrashIcon, MinusIcon, MoneyIcon, PercentIcon, StackIcon
-- ClockIcon, CheckCircleIcon, CajasIcon, PrinterIcon, NetworkIcon
-- TestIcon, FacturacionIcon, WhatsAppIcon, ArchiveIcon, CopyIcon
-- PasteIcon, RestaurantMenuIcon, CloudIcon, ShieldIcon
-- BarsChartsIcon, LightingIcon, LifeGuardIcon, MonitorIcon
-- TruckIcon, IconCursor, IconHand, IconGrid, IconZoomIn
-- IconZoomOut, IconReset, IconUndo, IconRedo, IconPlace
-- IconErase, IconDuplicate, IconWall, IconDownload, IconUpload
-- IconPolygon, IconLayers
-- ChevronDownIcon, SortAscIcon, SortDescIcon, SortBothIcon
-- FingerPrintIcon, PasswordIcon, ShareIcon, QRIcon
+- **Loading:** SpinnerIcon, AnimateSpin, RingSpinnerIcon, QuarterSpinnerIcon
+- **Actions:** AddIcon, MinusIcon, EditIcon, IconPencil, SaveIcon, DeleteIcon,
+  TrashIcon, CancelIcon, CloseIcon, CheckIcon, CopyIcon, PasteIcon, IconCopy,
+  IconPaste, IconDuplicate, ShareIcon, PrinterIcon, IconDownload, IconUpload,
+  ArchiveIcon, SearchIcon, FilterIcon, IconReset, IconUndo, IconRedo, LogoutIcon
+- **Navigation:** MenuIcon, HomeIcon, BackIcon, ArrowIcon, ArrowLeftIcon,
+  ArrowRightIcon, ChevronDownIcon, ChevronUpIcon, ChevronLeftIcon,
+  ChevronRightIcon, ChevronRightSmallIcon, SortAscIcon, SortDescIcon,
+  SortBothIcon, SlashIcon
+- **Status:** InfoIcon, QuestionIcon, WarningIcon, ErrorIcon, CheckCircleIcon,
+  NotFoundIcon, StarIcon, StarFilledIcon
+- **Users and security:** UserIcon, UsersIcon, FingerPrintIcon, PasswordIcon,
+  ShieldIcon, IconLock, IconUnlock, QRIcon
+- **Business:** CashIcon, MoneyIcon, PercentIcon, FacturacionIcon, CajasIcon,
+  BoxIcon, StackIcon, TruckIcon, BuildingIcon, RestaurantMenuIcon, ChartIcon,
+  BarsChartsIcon, DocumentIcon, FolderIcon, CategorieIcon, TestIcon
+- **Date and place:** CalendarIcon, ClockIcon, LocationIcon
+- **System:** GearIcon, MonitorIcon, NetworkIcon, CloudIcon, CamaraIcon,
+  LightingIcon, LifeGuardIcon, MoonIcon, SunIcon, IconImage
+- **Editor:** IconCursor, IconHand, IconGrid, IconGridBlock, IconZoomIn,
+  IconZoomOut, IconPlace, IconErase, IconWall, IconPolygon, IconVector,
+  IconLayers, IconMinimap, IconAlignLeft, IconAlignCenterX, IconAlignRight,
+  IconAlignTop, IconAlignMiddle, IconAlignBottom, IconDistributeX,
+  IconDistributeY, IconBringFront, IconBringForward, IconSendBackward,
+  IconSendBack
+- **Brands:** WhatsAppIcon, GoogleIcon, ClaudeIcon, AnthropicIcon, OpenAIIcon,
+  GeminiIcon, AndroidIcon, AppleIcon, LinuxIcon, LinuxAltIcon, WindowsIcon,
+  FedoraIcon, DebianIcon, BashIcon
+
+`bashIcon` is still exported as a **deprecated** alias of `BashIcon`: being
+lowercase, JSX reads `<bashIcon />` as an HTML tag and renders nothing.
 
 ---
 
@@ -2336,6 +2504,36 @@ function MyComponent() {
 | `AlertaConfirmacion(title, text, onConfirm?, onCancel?, options?)` | Confirmation alert |
 | `AlertaToast(title, text, icon?, timer?, position?)` | Toast notification |
 
+The `options` of the shortcuts are `{ allowOutsideClick?, allowEscapeKey? }`.
+
+Every one of them returns SweetAlert2's result promise, so you can branch on it
+instead of passing callbacks:
+
+```tsx
+const r = await AlertaConfirmacion('Continue?', 'The invoice will be sent');
+if (r.isConfirmed) send();
+```
+
+`title` is rendered as **text**, never as HTML — it often carries other people's
+data (a team name, a version name).
+
+### Button texts
+
+Alerts are plain functions, so they cannot read `NuiConfigProvider`. Set their
+button texts once at start-up:
+
+```ts
+import { configureAlertas } from 'neogestify-ui-components';
+
+configureAlertas({ confirm: 'OK', cancel: 'Cancel', deny: 'No' });
+```
+
+That covers `Alerta`. The shortcuts **hard-code their own Spanish texts**
+(`AlertaExito`/`AlertaError`: "Aceptar", `AlertaInfo`: "Entendido",
+`AlertaAdvertencia`: "Sí, continuar"/"Cancelar", `AlertaConfirmacion`:
+"Sí"/"No") and ignore `configureAlertas`; for another language call `Alerta`
+with `confirmButtonText` / `cancelButtonText`.
+
 ### Generic Alerta options
 
 ```tsx
@@ -2357,13 +2555,19 @@ Alerta({
   position: 'top-end',
   allowOutsideClick: true,
   allowEscapeKey: true,
-  input: 'text' | 'email' | 'password' | 'number' | 'textarea' | 'select',
+  input: 'text' | 'email' | 'password' | 'number' | 'tel' | 'range' | 'textarea'
+       | 'select' | 'radio' | 'checkbox' | 'file' | 'url',
   inputLabel: 'Label',
   inputPlaceholder: 'Placeholder',
   inputValue: 'Initial value',
-  inputValidator: (value) => null | 'Error message',
+  inputValidator: (value) => null | 'Error message',   // may be async
+  inputAttributes: { maxlength: '40' },                // passed to the <input>
 });
 ```
+
+`title`, `text` and `icon` are required. `onCancel` fires on any dismissal that
+is neither confirm nor deny (Cancel, Escape, outside click, timer). With an
+`input`, the entered value is in `result.value`.
 
 ---
 
@@ -2417,6 +2621,12 @@ hydration in Next.js. It also syncs the theme across open tabs.
 | `defaultTheme` | `'light' \| 'dark'` | `'light'` | Theme for the first render (and SSR) |
 | `enableSystem` | `boolean` | `true` | With no stored theme, use `prefers-color-scheme` |
 | `storageKey` | `string` | `'theme'` | `localStorage` key |
+| `colors` | `NuiColors` | — | Library colors per theme (`{ light?, dark? }`), written as `--nui-*` variables on `<html>`. See [Theming](#theming-custom-colors) |
+| `animations` | `boolean` | `true` | `false` makes every transition instant. See [Animations](#animations) |
+| `motion` | `MotionOptions` | — | App-wide `{ duration, durationFast, blur }`, applied after `animations` |
+
+`enableSystem` only matters on the first visit: the provider stores the theme
+as soon as it mounts, and from then on the stored value wins.
 
 ### 2. Use the ThemeToggle
 
@@ -2500,9 +2710,14 @@ With minimal configuration:
 The `initialMap` prop accepts a `VenueMap`. When the value changes by reference,
 the editor resets its history to the new map.
 
+Save in **`onCommit`**, not in `onChange`. `onChange` fires on every change,
+including every frame of a drag (~60 times per second); `onCommit` only fires
+for confirmed changes (releasing a drag, placing, deleting, editing, undo,
+redo) — never mid-gesture, on mount, or when the map arrives via `initialMap`.
+
 ```tsx
 import { useState, useEffect } from 'react';
-import { VenueMapEditor } from 'neogestify-ui-components';
+import { VenueMapEditor, normalizeVenueMap } from 'neogestify-ui-components';
 import type { VenueMap } from 'neogestify-ui-components';
 
 function App() {
@@ -2511,33 +2726,44 @@ function App() {
   useEffect(() => {
     fetch('/api/maps/1')
       .then(r => r.json())
-      .then(setMap);
+      .then(data => {
+        const res = normalizeVenueMap(data); // validate what comes from outside
+        if (res.value) setMap(res.value);
+      });
   }, []);
 
-  const handleChange = (updated: VenueMap) => {
-    setMap(updated);
+  const save = (updated: VenueMap) => {
     fetch('/api/maps/1', {
       method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updated),
     });
   };
 
+  // Show a placeholder until the map arrives, so nobody edits (and saves)
+  // the empty default map.
+  if (!map) return <p>Loading…</p>;
+
   return (
     <VenueMapEditor
       initialMap={map}
-      onChange={handleChange}
+      onCommit={save}
       height="600px"
     />
   );
 }
 ```
 
+There's no need to feed `onCommit`'s output back into `initialMap`: keep the
+state you pass there for loading a different map.
+
 ### Props
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `initialMap` | `VenueMap` | empty map | Initial map |
-| `onChange` | `(map: VenueMap) => void` | — | Callback on every change |
+| `onChange` | `(map: VenueMap) => void` | — | Callback on every change, including every frame of a drag (live updates) |
+| `onCommit` | `(map: VenueMap) => void` | — | Callback on confirmed changes only (end of a drag, place, delete, edit, undo, redo); not on mount nor when the map arrives via `initialMap`. **Use this one to save** |
 | `domainConfigs` | `DomainConfig[]` | `[]` | Built-in type catalogs |
 | `domainConfig` | `DomainConfig` | — | **Deprecated** — use `domainConfigs` |
 | `libraryStorageKey` | `string` | `'venueMapEditor:libraries'` | localStorage key |
@@ -2546,8 +2772,8 @@ function App() {
 | `gridSize` | `number` | `20` | Grid size |
 | `showGrid` | `boolean` | `true` | Show the grid |
 | `snapToGrid` | `boolean` | `false` | Snap to grid |
-| `readOnly` | `boolean` | `false` | Read-only mode (editing disabled) |
-| `fixed` | `boolean` | `false` | Read-only + hides the toolbar |
+| `readOnly` | `boolean` | `false` | Read-only mode: hides the toolbar and the properties panel; only pan/zoom (same as `fixed`) |
+| `fixed` | `boolean` | `false` | Viewer mode; currently behaves exactly like `readOnly` (`VenueMapViewer` sets it) |
 | `containment` | `'full' \| 'center' \| 'none'` | `'full'` | Map collision — how elements are kept inside the floor (see below) |
 | `elementStatus` | `ElementStatus[]` | — | Visual statuses per element (built-in or custom; colors from `palette.statusColors`) |
 | `statusLegend` | `boolean \| StatusLegendOptions` | — | Legend of the statuses on the active floor, with counts (`labels`, `position`, `counts`) |
@@ -2560,6 +2786,7 @@ function App() {
 | `onElementHover` | `(el: MapElement \| null) => void` | — | Mouse enters an element (`null` when it leaves all of them). Works in editor and viewer, with any element; not fired by touch or while dragging |
 | `onElementTypeClick` | `Record<string, (el: MapElement) => void>` | — | Click per type |
 | `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Editor theme (see below) |
+| `palette` | `VenuePaletteOverride` | — | Canvas colors per theme (`{ light?, dark? }`): grid, floor, walls, accent, `statusColors`… Anything omitted keeps the theme default |
 | `className` | `string` | — | Extra classes for the root container |
 
 ### Ref API (`VenueMapHandle`)
@@ -2648,7 +2875,12 @@ changes, in this order:
 
 1. `.dark` class on `<html>` (what this library's `ThemeProvider` applies).
 2. `data-theme="dark"` attribute.
-3. The system's `prefers-color-scheme`.
+3. `.light` class or `data-theme="light"` → light.
+4. The CSS `color-scheme` of `<html>` (when it's only `dark`).
+5. The system's `prefers-color-scheme`.
+
+The first render is always light (so SSR and hydration match); the detected
+theme is applied right after mounting.
 
 ```tsx
 // Follows the page theme
@@ -2670,7 +2902,9 @@ const palette = VENUE_PALETTES[theme];    // { canvasBg, gridMinor, accent, ... 
 
 ### Viewer mode
 
-`VenueMapViewer` is an alias of `VenueMapEditor` with `fixed={true}`:
+`VenueMapViewer` is an alias of `VenueMapEditor` with `fixed={true}`. Both
+`fixed` and `readOnly` hide the toolbar and the properties panel and leave only
+navigation (pan, zoom, floor tabs); they currently behave the same.
 
 ```tsx
 import { VenueMapViewer } from 'neogestify-ui-components';
@@ -2808,18 +3042,49 @@ const lighting: DomainConfig = {
 
 ### Status colors
 
-| `status` | Color |
-|----------|-------|
-| `free` | Light green |
-| `occupied` | Light red |
-| `reserved` | Yellow |
-| `disabled` | Gray |
+Status colors come from `palette.<theme>.statusColors` and change with the theme:
+
+| `status` | Light | Dark |
+|----------|-------|------|
+| `free` | — (keeps the element type's own color) | — |
+| `occupied` | `#fca5a5` | `#b91c1c` |
+| `reserved` | `#fde68a` | `#a16207` |
+| `disabled` | `#d1d5db` | `#475569` |
+
+`free` has no color of its own: a free element looks exactly like its type.
+You can override any of these or add **custom statuses** (any string, e.g.
+`vip`) through `palette.statusColors`; it's merged key by key, so passing only
+`{ vip }` keeps the others. Give a custom status a color in **both** themes — a
+status without a color in the active palette keeps the type's color — and a
+label in `statusLegend.labels` (otherwise the legend shows its raw key).
+
+```tsx
+<VenueMapViewer
+  initialMap={map}
+  elementStatus={[{ elementId: 'table-7', status: 'vip' }]}
+  palette={{ light: { statusColors: { vip: '#d8b4fe' } }, dark: { statusColors: { vip: '#7e22ce' } } }}
+  statusLegend={{ labels: { vip: 'VIP area' } }}
+/>
+```
+
+### Unknown element types
+
+An element whose `type` isn't defined in `domainConfigs`, in the map's embedded
+`libraries` or in the libraries saved in `localStorage` is **not drawn**, and no
+error is raised. A viewer must therefore receive the same `domainConfigs` as the
+editor that built the map.
 
 ### Library persistence
 
 Imported libraries are saved to `localStorage` under the `libraryStorageKey` key
 (default `'venueMapEditor:libraries'`). They are restored automatically on
 reload.
+
+> `localStorage` only exists in **that browser**. A viewer on another device
+> (or another user) won't have those libraries; it only sees the ones embedded
+> in the map (`VenueMap.libraries`, added when a library is imported in the
+> editor) and the `domainConfigs` you pass. For types that every map needs,
+> prefer `domainConfigs`.
 
 **Smart merge on import:** if a group with the same `id` already exists, only the
 elements whose `id` is not already present are added. Existing elements are never
@@ -3043,6 +3308,8 @@ VenueMap
         ├── x, y, width, height: number
         ├── rotation: number           ← degrees
         ├── label?: string
+        ├── clickable?: boolean        ← viewer click; falls back to the type's `clickable`, then false
+        ├── locked?: boolean           ← can't be moved/deleted in the editor; no effect in the viewer
         └── metadata?: Record<string, unknown>  ← your app's own data
 ```
 
@@ -3210,6 +3477,12 @@ Elements and walls are always kept inside the floor when moved or placed (see
 
 ---
 
+### Claude Code skill (`venuemap-libreria`)
+
+A [Claude Code](https://claude.com/claude-code) skill ships with the package to
+build element libraries for the map. See
+[Claude Code skills](#claude-code-skills).
+
 ## ElementLibraryBuilder
 
 A visual interface to create JSON element libraries for the VenueMapEditor:
@@ -3283,7 +3556,7 @@ const [range, setRange] = useState<DateRange>({ start: null, end: null });
 | Hit targets | Day cells are 40 px tall by default (`size="lg"` → 48 px), the minimum recommended for touch |
 | Swipe | Dragging horizontally over the grid moves to the previous/next month. Vertical page scroll is never blocked |
 | Responsive months | The calendar measures **its own container**: under 640 px it always renders a single month, whatever `numberOfMonths` says |
-| DatePicker | Under 640 px of viewport it opens as a full-width bottom sheet (portal + backdrop + scroll lock) instead of a floating popover |
+| DatePicker | Under 640 px of viewport it opens as a full-width bottom sheet (portal + backdrop + shared scroll lock) instead of a floating panel. The sheet mounts in the active top layer, so inside an open `Modal` or `Drawer` it shows above it. The desktop panel is `absolute` under the field, **without** a portal: an ancestor with `overflow: hidden/auto` clips it |
 | Quick navigation | Tapping the title opens a month grid, and from there a year grid — no need to tap `>` twelve times |
 
 ### `Calendar` props
@@ -3296,7 +3569,7 @@ const [range, setRange] = useState<DateRange>({ start: null, end: null });
 | `onComplete` | `(value) => void` | — | Fires only when the selection is complete (closed range, chosen date) |
 | `month` / `defaultMonth` / `onMonthChange` | `Date` / `(m: Date) => void` | — | Visible month, controllable |
 | `minDate` / `maxDate` | `Date \| string \| number` | — | Selectable bounds |
-| `disabledDates` | `Date[] \| (d: Date) => boolean` | — | Blocked days |
+| `disabledDates` | `DateInput[] \| (d: Date) => boolean` | — | Blocked days (`Date`, `'YYYY-MM-DD'` or timestamp) |
 | `disabledDaysOfWeek` | `WeekDay[]` | — | E.g. `[0, 6]` to block weekends |
 | `minRangeDays` / `maxRangeDays` | `number` | — | Range length limits (while closing it, invalid days are disabled) |
 | `maxSelections` | `number` | — | Cap in `multiple` mode |
@@ -3312,16 +3585,26 @@ const [range, setRange] = useState<DateRange>({ start: null, end: null });
 | `swipeNavigation` | `boolean` | `true` | Change month by swiping |
 | `readOnly` / `disabled` | `boolean` | `false` | `readOnly` still allows navigation |
 | `labels` | `Partial<CalendarLabels>` | Spanish | UI strings (translate here) |
-| `renderDay` | `(state: DayState) => ReactNode` | — | Custom cell content (dots, prices, availability…) |
+| `renderDay` | `(state: DayState) => ReactNode` | — | Custom cell content (dots, prices, availability…). It **replaces** the whole content, day number included: render `state.date.getDate()` yourself |
 | `onDayClick` | `(d: Date) => void` | — | Fires even on disabled days |
 
 ### `DatePicker` props
 
-Takes every `Calendar` prop plus: `label`, `placeholder`, `error`,
-`helperText`, `displayFormat` (an `Intl.DateTimeFormatOptions`), `clearable`,
-`closeOnSelect`, `name` (renders a hidden input: `YYYY-MM-DD`, `start/end` for
-ranges, comma-separated for multiple), `required`, `onOpenChange`, and the
-`className` / `inputClassName` / `calendarClassName` slots.
+Takes the `Calendar` props except `showFooter` and `autoFocus`, plus: `label`,
+`placeholder`, `error`, `helperText`, `displayFormat` (an
+`Intl.DateTimeFormatOptions`), `clearable`, `closeOnSelect`, `name` (renders a
+hidden input: `YYYY-MM-DD`, `start/end` for ranges, comma-separated for
+multiple), `required`, `onOpenChange`, and the `className` / `inputClassName` /
+`calendarClassName` slots.
+
+Inside the picker the calendar always has its footer, `responsive` is forced off
+and `showValueSummary` is on in `range` mode, whatever you pass. The number of
+months is decided by the viewport instead: one in the mobile sheet,
+`numberOfMonths` (2 in `range`) on desktop.
+
+It does not use `Field`: it draws its own label, helper and error around a
+trigger button, and `required` only paints the asterisk — validate yourself and
+pass `error`.
 
 ### Keyboard
 
@@ -3334,8 +3617,23 @@ start/end of the week · `PageUp` / `PageDown` change month (with `Shift`, year)
 
 The module also exports the utilities it uses internally, all local-time and
 dependency-free: `startOfDay`, `addDays`, `addMonths`, `startOfMonth`,
-`endOfMonth`, `isSameDay`, `isBeforeDay`, `isAfterDay`, `diffDays`,
-`isWithin`, `normalizeRange`, `toDate`, `toISODate`, `formatDate`.
+`endOfMonth`, `isSameDay`, `isSameMonth`, `isBeforeDay`, `isAfterDay`,
+`compareDay`, `diffDays`, `isWithin`, `normalizeRange`, `toDate`, `toISODate`,
+`formatDate`, `formatMonthYear` and `getMonthMatrix` (the 6×7 grid of a month).
+`DEFAULT_LABELS` holds the default (Spanish) UI strings.
+
+Values that come out of the calendar are `Date`s at local midnight. Send them
+with `toISODate(d)`, not `toISOString()`, which converts to UTC and can shift
+the day; parse API dates with `toDate('YYYY-MM-DD')`, which builds them in local
+time.
+
+`rangePresets(keys?, labels?)` takes any of `today`, `yesterday`, `last7`,
+`last30`, `thisMonth`, `lastMonth`, `next7`, `next30` (the first five by
+default) and an optional map of labels to translate them:
+
+```tsx
+rangePresets(['last7', 'next30'], { last7: 'Last 7 days', next30: 'Next 30 days' });
+```
 
 ---
 
@@ -3387,9 +3685,42 @@ ui-components/
 │   ├── context/
 │   │   └── theme/        # Theme system
 │   └── types/            # TypeScript types
+├── skills/               # Public Claude Code skills (shipped in the package)
 ├── showcase/             # Demo/Showcase
 └── dist/                 # Build output
 ```
+
+### Releases
+
+`.github/workflows/release.yml` publishes a GitHub release when a new version
+reaches `main`: bump `version` in `package.json`, add its `## <version>`
+section to `CHANGELOG.md`, and merge. The workflow runs `bun run check` and the
+build, tags `v<version>`, uses that CHANGELOG section as the release notes, and
+attaches the npm tarball and one zip per skill. Pushes that don't change the
+version do nothing (the tag already exists); it can also be run by hand from
+the Actions tab. It does not publish to npm.
+
+## Claude Code skills
+
+The package ships two [Claude Code](https://claude.com/claude-code) skills (in
+Spanish) under `skills/`, so coding agents use the library correctly:
+
+| Skill | What it teaches |
+|-------|-----------------|
+| `neogestify-ui` | Using the library in an app: Tailwind v4 setup per framework, theming and dark mode, and the exact API of every component (forms, controls, tables, overlays, navigation, alerts, icons, calendar, VenueMap). One short `SKILL.md` plus a reference file per area, read on demand |
+| `venuemap-libreria` | Building element libraries (`ElementLibrary` JSON) and base palettes (`DomainConfig`) for the map, with a validator script |
+
+Install them by copying the folders:
+
+```bash
+# for all your projects
+cp -r node_modules/neogestify-ui-components/skills/* ~/.claude/skills/
+# or only for this project
+mkdir -p .claude/skills && cp -r node_modules/neogestify-ui-components/skills/* .claude/skills/
+```
+
+Each one is also attached as `<skill>-skill.zip` to every
+[GitHub release](https://github.com/NeoGestify/ui-components/releases).
 
 ## Dark Mode
 
@@ -3403,13 +3734,19 @@ If you use Tailwind v4, make sure the variant is configured in your main CSS (se
 }
 ```
 
+Without it, Tailwind v4's default `dark:` variant follows the OS
+(`prefers-color-scheme`) instead of the `.dark` class, so the library ignores
+`ThemeProvider` and the toggle.
+
 To enable dark mode:
 
 ```tsx
 document.documentElement.classList.add('dark');
 ```
 
-Or use the library's theme system (ThemeProvider + ThemeToggle).
+Or use the library's theme system (ThemeProvider + ThemeToggle). Don't mix
+both: when `ThemeProvider` is mounted it owns the class on `<html>` and
+overwrites a manual one on mount and on every theme change — use `useTheme().setTheme('dark')` instead.
 
 ## License
 

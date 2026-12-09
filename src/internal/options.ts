@@ -56,7 +56,8 @@ export function toOptions<V extends NuiOptionValue = string>(input: OptionsInput
 
 /**
  * Texto plano de una opción, para buscar y para el `title` del navegador.
- * Devuelve `''` cuando la etiqueta es JSX, que no se puede leer sin renderizar.
+ * Cuando la etiqueta es JSX (no se puede leer sin renderizar) devuelve el
+ * `value` como texto.
  */
 export function optionText(o: NuiOption<NuiOptionValue>): string {
   if (typeof o.label === 'string' || typeof o.label === 'number') return String(o.label);

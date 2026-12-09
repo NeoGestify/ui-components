@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { compareValues } from './DataTable';
+import { compareValues, compareDirected } from './DataTable';
 
 describe('compareValues', () => {
   test('ordena números por valor y no como texto', () => {
@@ -31,5 +31,20 @@ describe('compareValues', () => {
     expect(compareValues('', 'a')).toBeGreaterThan(0);
     expect(compareValues(5, undefined)).toBeLessThan(0);
     expect(compareValues(null, undefined)).toBe(0);
+  });
+});
+
+describe('compareDirected', () => {
+  const orden = (vals: unknown[], dir: 'asc' | 'desc') => [...vals].sort((a, b) => compareDirected(a, b, dir));
+
+  test('los vacíos van al final también en descendente', () => {
+    expect(orden([2, null, 10, '', 1, undefined], 'desc').slice(0, 3)).toEqual([10, 2, 1]);
+    expect(orden([2, null, 10, 1], 'asc')).toEqual([1, 2, 10, null]);
+  });
+
+  test('descendente invierte texto y fechas', () => {
+    expect(orden(['Artículo 2', 'Artículo 10'], 'desc')).toEqual(['Artículo 10', 'Artículo 2']);
+    const a = new Date(2020, 0, 1), b = new Date(2021, 0, 1);
+    expect(orden([a, b], 'desc')).toEqual([b, a]);
   });
 });

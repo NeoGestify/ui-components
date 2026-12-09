@@ -43,6 +43,8 @@ export interface DataTableProps<T> extends AnimatableProps {
    * la selección deja de significar nada en cuanto se reordena.
    */
   getRowId: (row: T, index: number) => string;
+  // `index` es siempre la posición de la fila en `data` (no en la página ni en
+  // el orden visible).
 
   // ── Ordenación ────────────────────────────────────────────────────────────
   defaultSort?: SortState | null;
@@ -114,17 +116,26 @@ function valorDe<T>(row: T, col: DataColumn<T>): unknown {
  * «lo más pequeño», es que no hay dato.
  */
 export function compareValues(a: unknown, b: unknown): number {
+  return compareDirected(a, b, 'asc');
+}
+
+/**
+ * Como `compareValues`, pero en el sentido pedido y con los vacíos al final
+ * también en descendente (invertir el resultado entero los subía arriba).
+ */
+export function compareDirected(a: unknown, b: unknown, direction: 'asc' | 'desc'): number {
   const vacioA = a === null || a === undefined || a === '';
   const vacioB = b === null || b === undefined || b === '';
   if (vacioA && vacioB) return 0;
   if (vacioA) return 1;
   if (vacioB) return -1;
 
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
-  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+  const signo = direction === 'asc' ? 1 : -1;
+  if (typeof a === 'number' && typeof b === 'number') return signo * (a - b);
+  if (typeof a === 'boolean' && typeof b === 'boolean') return signo * (Number(a) - Number(b));
+  if (a instanceof Date && b instanceof Date) return signo * (a.getTime() - b.getTime());
 
-  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  return signo * String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 }
 
 /** Texto plano de una celda, para buscar dentro de ella. */
@@ -219,6 +230,12 @@ export function DataTable<T>({
     onChange: onPageChange,
   });
 
+  // `getRowId` recibe siempre la posición de la fila en `data`, esté donde esté
+  // tras filtrar, ordenar o paginar: si dependiera de dónde se pinta, un id
+  // basado en el índice cambiaría al cambiar de página y rompería la selección.
+  const posicion = useMemo(() => new Map(data.map((r, i) => [r, i] as const)), [data]);
+  const idDe = useCallback((row: T) => getRowId(row, posicion.get(row) ?? -1), [getRowId, posicion]);
+
   const [marcadas, setMarcadas] = useControllableState<string[]>({
     value: selected,
     defaultValue: defaultSelected ?? [],
@@ -243,7 +260,9 @@ export function DataTable<T>({
     const signo = orden.direction === 'asc' ? 1 : -1;
     // Copia antes de ordenar: `sort` muta, y `data` es del consumidor.
     return [...filtradas].sort((a, b) =>
-      signo * (col.sortFn ? col.sortFn(a, b) : compareValues(valorDe(a, col), valorDe(b, col))),
+      col.sortFn
+        ? signo * col.sortFn(a, b)
+        : compareDirected(valorDe(a, col), valorDe(b, col), orden.direction),
     );
   }, [manual, filtradas, orden, columns]);
 
@@ -262,8 +281,8 @@ export function DataTable<T>({
 
   // ── Selección ─────────────────────────────────────────────────────────────
   const idsVisibles = useMemo(
-    () => visibles.map((row, i) => getRowId(row, i)),
-    [visibles, getRowId],
+    () => visibles.map(idDe),
+    [visibles, idDe],
   );
   const marcadasVisibles = idsVisibles.filter(id => marcadas.includes(id)).length;
   const todas = idsVisibles.length > 0 && marcadasVisibles === idsVisibles.length;
@@ -330,7 +349,7 @@ export function DataTable<T>({
     () => visibles.map((row, i) => {
       const celdas = columns.map(c => (c.cell ? c.cell(row, i) : (textoDe(valorDe(row, c)) as ReactNode)));
       if (!selectable) return celdas;
-      const id = getRowId(row, i);
+      const id = idDe(row);
       return [
         <Checkbox
           key={`sel-${id}`}
@@ -342,7 +361,7 @@ export function DataTable<T>({
         ...celdas,
       ];
     }),
-    [visibles, columns, selectable, getRowId, marcadas, alternarFila],
+    [visibles, columns, selectable, idDe, marcadas, alternarFila],
   );
 
   const vacio = busqueda.trim() ? sinResultados : sinDatos;
@@ -379,7 +398,7 @@ export function DataTable<T>({
       <Table
         columns={columnasTabla}
         rows={filas}
-        getRowKey={i => getRowId(visibles[i], i)}
+        getRowKey={i => idDe(visibles[i])}
         sortState={orden}
         onSort={alOrdenar}
         onRowClick={onRowClick ? i => onRowClick(visibles[i], i) : undefined}

@@ -124,6 +124,8 @@ export function useHistory(initial: VenueMap) {
   const commit = useCallback((update: MapUpdate) => setHistory(h => commitState(h, update)), []);
   const undo = useCallback(() => setHistory(undoState), []);
   const redo = useCallback(() => setHistory(redoState), []);
+  /** Empieza un historial nuevo con `map` (un mapa que llega de fuera). */
+  const reset = useCallback((map: VenueMap) => setHistory(initHistory(map)), []);
 
   return {
     map: history.present,
@@ -136,5 +138,6 @@ export function useHistory(initial: VenueMap) {
     commit,
     undo,
     redo,
+    reset,
   };
 }

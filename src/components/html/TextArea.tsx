@@ -1,5 +1,5 @@
 import {
-  forwardRef, useEffect, useRef,
+  forwardRef, useEffect, useState, useRef,
   type FormEvent, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 import { bg, border, focusBorder, focusRing, focusRingOf, placeholder, text } from '../../theme/tokens';
@@ -89,8 +89,13 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(({
     if (autoResize) adjustHeight();
   }, [autoResize, props.value]);
 
+  // Sin `value` (no controlado) el contador lleva su propia cuenta: el texto
+  // vive en el DOM y React no se entera de lo que se escribe.
+  const [typedLength, setTypedLength] = useState(() => String(props.defaultValue ?? '').length);
+
   const handleInput = (e: FormEvent<HTMLTextAreaElement>) => {
     if (autoResize) adjustHeight();
+    if (showCount) setTypedLength(e.currentTarget.value.length);
     propsOnInput?.(e);
   };
 
@@ -103,7 +108,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(({
   const maxLength = typeof props.maxLength === 'number' ? props.maxLength : undefined;
   const currentLength =
     typeof props.value === 'string' ? props.value.length :
-    typeof props.value === 'number' ? String(props.value).length : 0;
+    typeof props.value === 'number' ? String(props.value).length : typedLength;
 
   const overLimit = maxLength !== undefined && currentLength > maxLength;
 

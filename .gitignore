@@ -6,7 +6,7 @@ node_modules/
 .claude/*
 !.claude/skills/
 .claude/skills/*
-!.claude/skills/venuemap-libreria/
+!.claude/skills/venuemap-libreria
 
 # Build output
 dist/

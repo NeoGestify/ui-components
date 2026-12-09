@@ -2,6 +2,61 @@
 
 ## 3.11.0
 
+### Arreglos en varios componentes
+
+Salieron al escribir la skill `neogestify-ui` y comprobar cada componente
+contra el código:
+
+- **`VenueMapEditor`**: un `initialMap` nuevo reinicia el historial, como
+  decía la documentación. Antes se apilaba: si el editor se montaba vacío y
+  luego llegaba el mapa de la API, Ctrl+Z volvía al mapa vacío y ese deshacer
+  disparaba `onCommit`, con lo que la app guardaba un mapa vacío.
+- **`Slider`** sin controlar: el relleno de la barra y `showValue` siguen al
+  arrastre (antes se quedaban en el valor inicial).
+- **`TextArea`** sin controlar: `showCount` cuenta lo escrito (antes marcaba 0).
+- **`Table` / `DataTable`**: una fila con `onRowClick` ya no reacciona a los
+  clics y teclas de los controles de sus celdas. Marcar la casilla de selección
+  ya no abre la fila y el Espacio sobre la casilla vuelve a marcarla.
+- **`DataTable`**: los vacíos van al final también en orden descendente, y
+  `getRowId` recibe siempre la posición de la fila en `data`, también al
+  cambiar de página.
+- **`Breadcrumb`**: con `maxItems` 1 o 2 ya no desaparece la página actual.
+- **`Card`** `interactive`: un `onKeyDown` propio ya no le quita Intro y
+  Espacio.
+- **`Progress`**: el nombre accesible (`aria-label`, o la etiqueta visible)
+  va en la barra `role="progressbar"` y no en el envoltorio.
+- **`ToastProvider`**: `dismissAll()` avisa a cada `onDismiss`.
+- **`DatePicker`**: dentro de un `Modal` o `Drawer`, la hoja móvil se abre
+  encima del diálogo y no detrás. Además, al cerrarla ya no desbloquea el
+  scroll que el diálogo mantiene.
+- **Iconos**: `BashIcon` sustituye a `bashIcon`, que en JSX no se pintaba
+  porque React toma los nombres en minúscula por etiquetas HTML; `bashIcon`
+  sigue exportado como alias deprecado. `ClaudeIcon`, `GeminiIcon`,
+  `OpenAIIcon`, `AnthropicIcon` y `GoogleIcon` ya no exigen `className`.
+- **README** al día con el código: `sweetalert2` hace falta si se importa de
+  la raíz del paquete, el paquete sí lleva `"use client"` (salvo `/tokens`),
+  tamaños `sm`/`md`/`lg`, props que faltaban, la lista completa de iconos y el
+  ejemplo del VenueMap, que guarda en `onCommit`.
+
+### Skills públicas de Claude Code y releases automáticas
+
+El paquete trae dos skills de Claude Code en `skills/`, también adjuntas como
+`.zip` en cada release de GitHub:
+
+- **`neogestify-ui`** (nueva): enseña a un agente a usar toda la librería en
+  una app — configuración de Tailwind v4 por framework, tema y modo oscuro, y
+  la API exacta de cada componente, comprobada contra el código. Un `SKILL.md`
+  corto con las reglas que más se rompen y una referencia por área
+  (formularios, datos, presentación y navegación, capas flotantes, alertas,
+  iconos y calendario, VenueMap) que se lee solo cuando hace falta.
+- **`venuemap-libreria`**: crear librerías de piezas y paletas base del
+  VenueMap. Ya no depende de rutas de este repositorio y explica cómo afectan a
+  las piezas las novedades de esta versión (buscador, numeración, colores de
+  estado propios, exportación).
+
+Cada versión nueva que llega a `main` publica su release de GitHub con las
+notas de este CHANGELOG, el paquete `.tgz` y las skills.
+
 ### `VenueMapEditor`: más rápido al arrastrar y hacer zoom, `onCommit` e importación validada
 
 **Arrastrar ya no repinta el mapa entero.** Los manejadores que el editor pasa a
