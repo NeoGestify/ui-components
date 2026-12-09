@@ -7,7 +7,7 @@ import {
 import type { NuiColors, VenuePaletteOverride } from 'neogestify-ui-components';
 import type { DomainConfig, DateRange } from 'neogestify-ui-components';
 import { ToastProvider } from 'neogestify-ui-components';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, Profiler } from 'react';
 import { Flotantes } from './demos/Flotantes';
 import { Controles } from './demos/Controles';
 import { Datos } from './demos/Datos';
@@ -15,6 +15,7 @@ import { Movimiento } from './demos/Movimiento';
 import { Formularios } from './demos/Formularios';
 import { Tablas } from './demos/Tablas';
 import { Estructura } from './demos/Estructura';
+import { ContadorRenders, registrarCommit, mapaDePrueba } from './demos/ContadorRenders';
 
 // ─── Demo «elemento clickeable» ────────────────────────────────────────────────
 // El tipo INFO trae `clickable: true` por defecto: en el visor responde al clic;
@@ -89,6 +90,7 @@ function App() {
   const [dias, setDias] = useState<Date[]>([]);
   const [rango, setRango] = useState<DateRange>({ start: null, end: null });
   const [lastMap, setLastMap] = useState<VenueMap | null>(null);
+  const [mapaEditor, setMapaEditor] = useState<VenueMap | undefined>(undefined);
   const [inputValue, setInputValue] = useState('');
   const [selectValue, setSelectValue] = useState('');
   const [readOnly, setReadOnly] = useState(false);
@@ -784,16 +786,26 @@ function App() {
             >
               Read Only
             </Button>
+            <Button variant="secondary" onClick={() => setMapaEditor(mapaDePrueba('DECOR'))}>
+              Cargar 300 elementos
+            </Button>
           </div>
 
-          <VenueMapEditor
-            palette={preset.palette}
-            height="520px"
-            readOnly={readOnly}
-            containment="full"
-            domainConfigs={[clickDemoConfig]}
-            onChange={setLastMap}
-          />
+          <ContadorRenders />
+
+          <Profiler id="venue-map-editor" onRender={registrarCommit}>
+            <VenueMapEditor
+              palette={preset.palette}
+              height="520px"
+              readOnly={readOnly}
+              containment="full"
+              domainConfigs={[clickDemoConfig]}
+              initialMap={mapaEditor}
+              // `onCommit` y no `onChange`: este reescribe el estado de App en
+              // cada fotograma de un arrastre y repintaría toda la página.
+              onCommit={setLastMap}
+            />
+          </Profiler>
 
           {lastMap && (
             <details className="mt-4">
