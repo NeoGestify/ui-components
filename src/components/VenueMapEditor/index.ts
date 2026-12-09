@@ -22,6 +22,7 @@ export type {
   BuiltInStatus,
   StatusLegendOptions,
   VenueMapHandle,
+  MinimapOptions,
   VenueMapEditorProps,
   VenueMapViewerProps,
 } from './types';

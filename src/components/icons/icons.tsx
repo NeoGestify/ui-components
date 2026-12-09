@@ -874,6 +874,16 @@ export function IconUnlock({ className }: Props) {
     );
 }
 
+/** Minimapa: un plano con el recuadro de la vista. */
+export function IconMinimap({ className }: Props) {
+    return (
+        <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+            <rect x="7" y="7" width="5.5" height="4.5" rx=".5" fill="currentColor" fillOpacity=".25" />
+        </svg>
+    );
+}
+
 /** Imagen (exportar el plano como PNG). */
 export function IconImage({ className }: Props) {
     return (

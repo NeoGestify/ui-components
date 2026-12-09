@@ -67,6 +67,16 @@ arrastre de 1.299 ms a 123 ms de script.
 El showcase tiene un contador de renders y botones para cargar mapas de 300 y
 2.000 elementos.
 
+### `VenueMapEditor`: minimapa
+
+Nueva prop `minimap` (`true` u opciones `position`, `width`, `height`,
+`collapsed`): vista general de la planta en una esquina del lienzo, con el
+recuadro de lo que se ve. Clic o arrastre para mover la vista (sin cambiar el
+zoom) y flechas con el foco en él; se puede plegar. Los elementos se dibujan
+en un único trazado memoizado y el arrastre usa la misma capa compuesta que el
+pan: 60 fps con 2.000 elementos. Tipo nuevo: `MinimapOptions`. Icono nuevo:
+`IconMinimap`.
+
 ### `VenueMapEditor`: exportar la planta a PNG/SVG desde la barra
 
 Dos botones nuevos en la barra, junto a exportar/importar JSON, descargan la

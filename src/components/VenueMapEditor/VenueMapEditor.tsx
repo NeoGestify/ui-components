@@ -14,6 +14,7 @@ import type {
   ElementLibrary,
   DomainConfig,
   VenueMapHandle,
+  MinimapOptions,
 } from './types';
 import type { ElementTypeDef } from './types';
 import { useLibraryStorage } from './hooks/useLibraryStorage';
@@ -272,6 +273,7 @@ function VenueMapEditorImpl({
   focusElementId,
   searchable: searchableProp,
   onElementHover,
+  minimap: minimapProp,
   onElementClick,
   onElementTypeClick,
   theme: themeSetting = 'auto',
@@ -1109,6 +1111,14 @@ function VenueMapEditorImpl({
   );
 
   // Leyenda: estados presentes en la planta activa.
+  // Minimapa: se resuelve por campos para no romper la memo del lienzo
+  // cuando el consumidor pasa un objeto en línea.
+  const mm = typeof minimapProp === 'object' ? minimapProp : null;
+  const minimapOpts = useMemo<MinimapOptions | undefined>(
+    () => (minimapProp ? { position: mm?.position, width: mm?.width, height: mm?.height, collapsed: mm?.collapsed } : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [!!minimapProp, mm?.position, mm?.width, mm?.height, mm?.collapsed],
+  );
   const legendOpts = typeof statusLegend === 'object' ? statusLegend : null;
   const legend = useMemo(() => {
     if (!statusLegend || !activeFloor) return [];
@@ -1528,6 +1538,7 @@ function VenueMapEditorImpl({
               onRegisterResetView={registerResetView}
               layoutSignal={layoutSignal}
               onElementHover={onElementHover ? handleHover : undefined}
+              minimap={minimapOpts}
               focusRequest={focusRequest?.id && activeFloor.elements.some(e => e.id === focusRequest.id) ? focusRequest : null}
             />
           )}

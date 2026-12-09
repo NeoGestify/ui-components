@@ -825,6 +825,7 @@ function App() {
             <VenueMapEditor
               ref={editorRef}
               palette={preset.palette}
+              minimap
               height="520px"
               readOnly={readOnly}
               containment="full"

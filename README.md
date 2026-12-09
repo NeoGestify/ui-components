@@ -2551,6 +2551,7 @@ function App() {
 | `containment` | `'full' \| 'center' \| 'none'` | `'full'` | Map collision — how elements are kept inside the floor (see below) |
 | `elementStatus` | `ElementStatus[]` | — | Visual statuses per element (built-in or custom; colors from `palette.statusColors`) |
 | `statusLegend` | `boolean \| StatusLegendOptions` | — | Legend of the statuses on the active floor, with counts (`labels`, `position`, `counts`) |
+| `minimap` | `boolean \| MinimapOptions` | — | Overview of the floor with the visible area; click, drag or arrow keys to move the view. Options: `position` (default `bottom-right`), `width`/`height` (max size, default 180 × 130), `collapsed` (start folded) |
 | `smartGuides` | `boolean` | `true` | Snap and guide lines while dragging |
 | `focusElementId` | `string \| null` | — | Goes to the element's floor, centers it and highlights it (in the editor it's also selected). Applied every time it changes |
 | `searchable` | `boolean` | editor: `true`, viewer: `false` | Element search (label or type, all floors) next to the floor tabs; also `Ctrl+F` |

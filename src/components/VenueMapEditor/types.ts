@@ -213,6 +213,17 @@ export interface StatusLegendOptions {
   counts?: boolean;
 }
 
+/** Minimapa sobre el lienzo. */
+export interface MinimapOptions {
+  /** Esquina del lienzo (por defecto abajo a la derecha). */
+  position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  /** Tamaño máximo en píxeles (por defecto 180 × 130; se conserva la proporción). */
+  width?: number;
+  height?: number;
+  /** Empieza plegado (solo el botón para abrirlo). */
+  collapsed?: boolean;
+}
+
 // ─── API por ref ──────────────────────────────────────────────────────────────
 
 /**
@@ -319,6 +330,11 @@ export interface VenueMapEditorProps {
    * defecto, o un objeto para cambiar etiquetas, posición o recuentos.
    */
   statusLegend?: boolean | StatusLegendOptions;
+  /**
+   * Minimapa: la planta entera con el recuadro de lo que se ve; clic o
+   * arrastre para mover la vista. `true` con las opciones por defecto.
+   */
+  minimap?: boolean | MinimapOptions;
   /**
    * Enfoca un elemento: cambia a su planta, lo centra con algo de contexto y
    * lo resalta unos segundos. En el editor, además, lo selecciona. Se aplica

@@ -19,6 +19,8 @@ import type { Guide } from '../utils/guides';
 import { constrainAngle, formatLength, segmentAngle } from '../utils/measure';
 import type { MeasureUnit } from '../utils/measure';
 import { elementAt } from '../utils/hitTest';
+import { Minimap } from './Minimap';
+import type { MinimapOptions } from '../types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -153,6 +155,8 @@ interface EditorCanvasProps {
    * los elementos inertes del visor y sin tocar los nodos.
    */
   onElementHover?: (id: string | null) => void;
+  /** Minimapa (opciones ya resueltas) o nada. */
+  minimap?: MinimapOptions;
   /**
    * Cambia cuando cambia la disposición del editor (tamaño del contenedor,
    * modo compacto, panel abierto). Dispara el re-encuadre automático.
@@ -204,6 +208,7 @@ function EditorCanvasImpl({
   onRegisterFitView,
   focusRequest,
   onElementHover,
+  minimap,
   layoutSignal,
 }: EditorCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -221,7 +226,7 @@ function EditorCanvasImpl({
     handleWheel, handlePointerDown: handlePanPointerDown,
     handlePointerMove: handlePanPointerMove,
     handlePointerUp: handlePanPointerUp,
-    zoomBy, gesture, fitTo, resetView,
+    zoomBy, gesture, fitTo, resetView, setState: setPanZoom,
   } = usePanZoom(1, tool === 'PAN');
 
   const panZoomRef = useRef<PanZoomState>(panZoom);
@@ -344,6 +349,12 @@ function EditorCanvasImpl({
 
   /** Marca la vista como ajustada manualmente (pan, zoom o gesto del usuario). */
   const markUserAdjusted = useCallback(() => { userAdjustedView.current = true; }, []);
+
+  const [minimapDragging, setMinimapDragging] = useState(false);
+  const handleMinimapPan = useCallback((panX: number, panY: number) => {
+    userAdjustedView.current = true;
+    setPanZoom(prev => ({ ...prev, panX, panY }));
+  }, [setPanZoom]);
 
   const zoomAtCenterManual = useCallback((factor: number) => {
     markUserAdjusted();
@@ -789,7 +800,7 @@ function EditorCanvasImpl({
           // etiquetas, de ~18 ms a ~1 ms de raster por fotograma). Solo
           // durante el pan: con la capa activa, cada cambio de ESCALA la
           // re-rasteriza entera y el zoom sale más caro.
-          willChange: isPanning ? 'transform' : undefined,
+          willChange: isPanning || minimapDragging ? 'transform' : undefined,
         } as CSSProperties}
       >
         {/* Canvas background */}
@@ -981,6 +992,18 @@ function EditorCanvasImpl({
         )}
       </g>
     </svg>
+
+    {minimap && (
+      <Minimap
+        floor={floor}
+        palette={palette}
+        panZoom={panZoom}
+        svgRef={svgRef}
+        onPan={handleMinimapPan}
+        onDragChange={setMinimapDragging}
+        options={minimap}
+      />
+    )}
 
     {/* En táctil no hay clic derecho ni tecla Escape, así que el trazado de
         pared quedaría atrapado sin forma de cancelarlo. */}
